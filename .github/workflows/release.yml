@@ -4,6 +4,10 @@ on:
   push:
     tags: ['v*']
 
+# Trusted publishing: npm exchanges this workflow's OIDC token for a short-lived
+# publish credential, so no NPM_TOKEN secret is stored. Configure the package's
+# trusted publisher on npm (GitHub Actions, repo Stijnus/dsh-skills-studio,
+# workflow release.yml) before pushing a version tag.
 permissions:
   contents: read
   id-token: write
@@ -11,20 +15,14 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # Job-level so the step's `if` can see it: a step's own `env` is not available
-    # to that step's `if`, which used to make the publish step skip on every tag.
-    env:
-      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
+      - name: Use an npm that supports trusted publishing
+        run: npm install -g npm@^11.5.1
       - name: Tests
         run: node --test
       - name: Publish
-        # Runs only once the repository has an npm auth token secret; until then a
-        # tag push still runs the tests and leaves publishing to a manual step.
-        if: ${{ env.NODE_AUTH_TOKEN != '' }}
         run: npm publish --access public --provenance
