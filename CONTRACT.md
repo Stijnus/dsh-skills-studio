@@ -116,6 +116,8 @@ when missing). Project roots need a `cwd`; without one, skip them.
 ## HTTP API
 
 Prefix `/skills-studio`, JSON only, `cache-control: no-store`, body cap 1 MiB.
+Breaking in 0.2.0: the prefix moved from `/skills-manager`; see the upgrade section in
+[README.md](README.md#upgrading-from-01x-and-dsh-skills-manager).
 Success envelope `{ ok: true, ... }`. Failure:
 `{ ok: false, error: { code, message, details? } }` with status 400/404/405/413/422/409/500.
 Validation responses additionally carry `{ errors, conflicts, warnings }` (see below).

@@ -66,13 +66,13 @@ directory; the raw evidence and harnesses are described in
 dsh plugin --profile <profile> add dsh-skills-studio
 
 # pin a version
-dsh plugin --profile <profile> add dsh-skills-studio@0.1.3
+dsh plugin --profile <profile> add dsh-skills-studio@0.2.0
 ```
 
-The project is called **dsh-skills-studio**, but its npm package is **`dsh-skills-studio`**:
-the unscoped `dsh-skills-studio` name belongs to an unrelated third-party plugin, and the
-previous `@stijnus/...` scope has been retired. GitHub and local-link installs remain
-available below.
+The project and its npm package are both **`dsh-skills-studio`**. The old `@stijnus/...`
+scope was retired, and the unrelated unscoped `dsh-skills-manager` package on npm belongs to
+a third-party plugin — this project never publishes under that name. GitHub and local-link
+installs remain available below.
 
 ### Local development (web profile, isolated)
 
@@ -90,14 +90,14 @@ Or install straight from this repository into an existing profile:
 dsh plugin --profile <profile> add github:Stijnus/dsh-skills-studio
 
 # pin a released version (recommended for stable installs) — see the Releases page
-dsh plugin --profile <profile> add github:Stijnus/dsh-skills-studio#v0.1.3
+dsh plugin --profile <profile> add github:Stijnus/dsh-skills-studio#v0.2.0
 ```
 
-Releases are tagged `vX.Y.Z` ([Releases](https://github.com/Stijnus/dsh-skills-studio/releases)). To upgrade, install the newer tag the same way; a profile reload applies it (HMR picks it up when enabled).
+Releases are tagged `vX.Y.Z` ([Releases](https://github.com/Stijnus/dsh-skills-studio/releases)). Replacing a package with a new version needs a restart, not just a profile reload; see [Upgrading from 0.1.x](#upgrading-from-01x-and-dsh-skills-manager).
 
-> **npm name note:** the package is published as `dsh-skills-studio` because the plain
-> `dsh-skills-studio` name on npm belongs to an unrelated third-party plugin. The GitHub/link
-> forms above are fallbacks for development checkouts.
+> **name note:** earlier releases used the project name `dsh-skills-manager` (the scoped
+> `@stijnus/...` npm name was never published). The package is plain `dsh-skills-studio`;
+> the unrelated `dsh-skills-manager` name on npm belongs to a third-party plugin.
 
 Overlay config for an isolated run (agents home, writable root and libraries):
 
@@ -132,6 +132,36 @@ prune the symlink; re-run the desktop plugin install (or add the `link:` depende
 such an operation. The profile patch keeps the row, so a restart with the symlink restored
 brings the section back.
 
+## Upgrading from 0.1.x (and `dsh-skills-manager`)
+
+0.2.0 finishes the rename and is intentionally breaking. The bundle row id, the Cordis plugin
+name, the HTTP prefix and the health name all changed:
+
+| | 0.1.x | 0.2.0 |
+|---|---|---|
+| bundle row id | `skills-manager` | `skills-studio` |
+| HTTP prefix | `/skills-manager/api` | `/skills-studio/api` |
+| health name | `dsh-skills-manager` | `dsh-skills-studio` |
+| client module id | `skills-manager-client` | `skills-studio-client` |
+
+Profile patches are keyed by row id. An override written for the old row (for example
+`- id: skills-manager` with `libraries` or `writableRoot`) is reported as
+`patch: entry "skills-manager" not found` and dropped, so the plugin falls back to defaults.
+
+1. Remove the old install (skip if you never installed it):
+   `dsh plugin --profile <profile> remove @stijnus/dsh-skills-manager`, or whichever spec you
+   used (`dsh-skills-manager`, `link:…`). For a hand-managed profile, delete the old
+   `node_modules/dsh-skills-manager` link and its `- insert:` row.
+2. Rename the row in every profile/overlay patch that configures this plugin: `id: skills-manager`
+   → `id: skills-studio`, `name: 'dsh-skills-manager'` → `name: 'dsh-skills-studio'`, keeping
+   the `config` block (`libraries`, `writableRoot`, `agentsHome`, `customSkillDirs`).
+3. Install 0.2.0 and restart the app; a replaced JavaScript package is loaded fresh on restart.
+4. Confirm the composed config: `dsh --profile <profile> --dump-config` should show exactly one
+   `skills-studio` row with your libraries and writable root.
+5. Update direct API consumers to `/skills-studio/api/...` and expect
+   `name: "dsh-skills-studio"` from `/health`. Reload any Settings tab left open across the
+   upgrade — its old client still calls the old prefix.
+
 ## Configuration
 
 All fields optional. Config is validated at apply time; a malformed value throws instead of
@@ -155,7 +185,9 @@ separate library entry.
 
 ## HTTP API (host half, same origin)
 
-Prefix `/skills-studio/api`, JSON, `cache-control: no-store`.
+Prefix `/skills-studio/api`, JSON, `cache-control: no-store`. Breaking in 0.2.0: the prefix
+moved from `/skills-manager/api` (see
+[Upgrading from 0.1.x](#upgrading-from-01x-and-dsh-skills-manager)).
 
 | Method + path | Purpose |
 |---|---|
@@ -173,10 +205,13 @@ The full request/response contract, conflict rules and write format are in
 ## Verification
 
 - Host logic: `node --test` → 105 tests, no dependencies, temp dirs only.
-- Independent end-to-end verification: 61/61 host API assertions against a real scratch DSH
-  instance, 28/28 real-browser GUI assertions (add/edit/delete/install, duplicate blocked
-  before save, a11y, light+dark), desktop delivery proven live (HMR, no restart), and the
-  49-entry installed-skills invariant re-audited: [`SKILLS-VERIFICATION.md`](SKILLS-VERIFICATION.md).
+- Independent end-to-end verification (0.1.1 build, pre-rename): 61/61 host API assertions
+  against a real scratch DSH instance, 28/28 real-browser GUI assertions
+  (add/edit/delete/install, duplicate blocked before save, a11y, light+dark), desktop delivery
+  proven live (HMR, no restart), and the 49-entry installed-skills invariant re-audited:
+  [`SKILLS-VERIFICATION.md`](SKILLS-VERIFICATION.md). The 0.2.0 rename changes identifiers
+  only; it was re-checked with unit and syntax tests (105/105), not re-run through the E2E
+  harnesses.
 - Baseline audit of the installed skill roots and the deepseek-stack pack:
   [`SKILLS-AUDIT.md`](SKILLS-AUDIT.md).
 

@@ -192,7 +192,7 @@ window.__ModuleLoader__.load({
 
       'delete.confirm': 'Delete "{name}"? This removes the file(s).',
 
-      'aria.section': 'Skills manager',
+      'aria.section': 'Skills',
       'aria.summary': 'Skills summary',
       'aria.views': 'Skill views',
       'aria.add': 'Add a new skill',
@@ -352,7 +352,7 @@ window.__ModuleLoader__.load({
 
       'delete.confirm': '删除“{name}”？这会移除相关文件。',
 
-      'aria.section': '技能管理器',
+      'aria.section': '技能',
       'aria.summary': '技能概览',
       'aria.views': '技能视图',
       'aria.add': '添加新技能',

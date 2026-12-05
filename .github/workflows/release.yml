@@ -11,6 +11,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Job-level so the step's `if` can see it: a step's own `env` is not available
+    # to that step's `if`, which used to make the publish step skip on every tag.
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,5 +28,3 @@ jobs:
         # tag push still runs the tests and leaves publishing to a manual step.
         if: ${{ env.NODE_AUTH_TOKEN != '' }}
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
