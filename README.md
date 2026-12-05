@@ -66,7 +66,7 @@ directory; the raw evidence and harnesses are described in
 dsh plugin --profile <profile> add dsh-skills-studio
 
 # pin a version
-dsh plugin --profile <profile> add dsh-skills-studio@0.2.1
+dsh plugin --profile <profile> add dsh-skills-studio@0.2.2
 ```
 
 The project and its npm package are both **`dsh-skills-studio`**. The old `@stijnus/...`
@@ -90,7 +90,7 @@ Or install straight from this repository into an existing profile:
 dsh plugin --profile <profile> add github:Stijnus/dsh-skills-studio
 
 # pin a released version (recommended for stable installs) — see the Releases page
-dsh plugin --profile <profile> add github:Stijnus/dsh-skills-studio#v0.2.1
+dsh plugin --profile <profile> add github:Stijnus/dsh-skills-studio#v0.2.2
 ```
 
 Releases are tagged `vX.Y.Z` ([Releases](https://github.com/Stijnus/dsh-skills-studio/releases)). Replacing a package with a new version needs a restart, not just a profile reload; see [Upgrading from 0.1.x](#upgrading-from-01x-and-dsh-skills-manager).

@@ -25,4 +25,12 @@ jobs:
       - name: Tests
         run: node --test
       - name: Publish
-        run: npm publish --access public --provenance
+        run: |
+          echo "npm $(npm --version)"
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            echo "OIDC request endpoint: present"
+          else
+            echo "OIDC request endpoint: MISSING"
+          fi
+          echo "npm config registry: $(npm config get registry)"
+          npm publish --access public --provenance --loglevel=verbose
