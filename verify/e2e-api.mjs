@@ -73,6 +73,8 @@ function record(area, id, expected, observed, pass, extra = {}) {
 async function req(method, path, body, rawBody) {
   const url = `${BASE}${path}`
   const init = { method, headers: {}, redirect: 'manual' }
+  // Mutating routes require the plugin's client marker (CSRF guard).
+  if (method === 'POST') init.headers['x-dsh-skills-studio'] = '1'
   if (body !== undefined) {
     init.headers['content-type'] = 'application/json'
     init.body = JSON.stringify(body)

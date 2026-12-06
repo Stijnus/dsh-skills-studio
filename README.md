@@ -69,10 +69,16 @@ dsh plugin --profile <profile> add dsh-skills-studio
 dsh plugin --profile <profile> add dsh-skills-studio@0.2.2
 ```
 
-The project and its npm package are both **`dsh-skills-studio`**. The old `@stijnus/...`
-scope was retired, and the unrelated unscoped `dsh-skills-manager` package on npm belongs to
-a third-party plugin — this project never publishes under that name. GitHub and local-link
-installs remain available below.
+The project and its npm package are both **`dsh-skills-studio`**. It is independent of the two
+third-party plugins that share the older name: the scoped
+[`@michengai/dsh-skills-manager`](https://github.com/MichengAI/dsh-skills-manager) and the
+unrelated unscoped `dsh-skills-manager`; this project publishes under neither. The
+`@stijnus/...` scope was retired before publication. GitHub and local-link installs remain
+available below.
+
+Compatibility: tested on DSH `0.2.1-rc.5` (the E2E captures) and running on `0.2.2-rc.5`.
+`dsh.compatibility.dsh` accepts `0.2.1-rc.5` through `0.2.2.x`; **0.2.3 alphas are deliberately
+not claimed** until the plugin has been exercised against one.
 
 ### Local development (web profile, isolated)
 
@@ -95,9 +101,11 @@ dsh plugin --profile <profile> add github:Stijnus/dsh-skills-studio#v0.2.2
 
 Releases are tagged `vX.Y.Z` ([Releases](https://github.com/Stijnus/dsh-skills-studio/releases)). Replacing a package with a new version needs a restart, not just a profile reload; see [Upgrading from 0.1.x](#upgrading-from-01x-and-dsh-skills-manager).
 
-> **name note:** earlier releases used the project name `dsh-skills-manager` (the scoped
-> `@stijnus/...` npm name was never published). The package is plain `dsh-skills-studio`;
-> the unrelated `dsh-skills-manager` name on npm belongs to a third-party plugin.
+> **name note:** earlier releases of this project used the name `dsh-skills-manager`; it is now
+> `dsh-skills-studio` and GitHub redirects the old URL. This project is **not** affiliated with
+> [`@michengai/dsh-skills-manager`](https://github.com/MichengAI/dsh-skills-manager), a separate,
+> popular third-party plugin with a much broader cross-agent feature set, nor with the unrelated
+> unscoped `dsh-skills-manager` npm package. No `@stijnus/...` npm name was ever published.
 
 Overlay config for an isolated run (agents home, writable root and libraries):
 
@@ -199,12 +207,18 @@ moved from `/skills-manager/api` (see
 | `POST /install` | copy a library skill into the writable root (update requires overwrite + expected sha) |
 | `GET /health` | liveness + resolved roots |
 
+Mutating routes (`/validate`, `/save`, `/delete`, `/install`) require the shipped client's
+`x-dsh-skills-studio: 1` header and `content-type: application/json`, and reject an `Origin`
+whose host differs from the request `Host` (`403`; `415` for a non-JSON content type). The
+marker stops a cross-site page from driving the API; it does not authenticate a local process,
+which can forge any header and already has the user's file access.
+
 The full request/response contract, conflict rules and write format are in
 [`CONTRACT.md`](CONTRACT.md).
 
 ## Verification
 
-- Host logic: `node --test` → 105 tests, no dependencies, temp dirs only.
+- Host logic: `node --test` → 107 tests, no dependencies, temp dirs only.
 - Independent end-to-end verification (0.1.1 build, pre-rename): 61/61 host API assertions
   against a real scratch DSH instance, 28/28 real-browser GUI assertions
   (add/edit/delete/install, duplicate blocked before save, a11y, light+dark), desktop delivery

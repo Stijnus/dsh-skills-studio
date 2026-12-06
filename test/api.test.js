@@ -16,6 +16,7 @@ import {
   fakeResponse,
   fakeSkills,
   jsonBody,
+  mutationHeaders,
   tempConfig,
   tempWorkspace,
   writeBundleSkill,
@@ -212,11 +213,11 @@ test('the handler rejects invalid JSON, an empty body, and an oversized body', a
   const base = await tempWorkspace(t)
   const { api } = await fixture(base)
   for (const fixtureBody of [
-    { kind: 'invalid-json', options: { method: 'POST', url: `${API_PREFIX}/api/validate`, chunks: [Buffer.from('{nope')] }, status: 400 },
-    { kind: 'empty', options: { method: 'POST', url: `${API_PREFIX}/api/validate` }, status: 400 },
+    { kind: 'invalid-json', options: { method: 'POST', url: `${API_PREFIX}/api/validate`, headers: mutationHeaders(), chunks: [Buffer.from('{nope')] }, status: 400 },
+    { kind: 'empty', options: { method: 'POST', url: `${API_PREFIX}/api/validate`, headers: mutationHeaders() }, status: 400 },
     {
       kind: 'oversized',
-      options: { method: 'POST', url: `${API_PREFIX}/api/validate`, chunks: [Buffer.alloc(BODY_LIMIT_BYTES + 1, 0x20)] },
+      options: { method: 'POST', url: `${API_PREFIX}/api/validate`, headers: mutationHeaders(), chunks: [Buffer.alloc(BODY_LIMIT_BYTES + 1, 0x20)] },
       status: 413,
     },
   ]) {
@@ -228,6 +229,88 @@ test('the handler rejects invalid JSON, an empty body, and an oversized body', a
       assert.equal(jsonBody(captured(res)).error.code, 'body-too-large')
     }
   }
+})
+
+test('mutating routes require the client marker, same origin, and a JSON content type', async (t) => {
+  const base = await tempWorkspace(t)
+  const { api } = await fixture(base)
+  const body = {
+    action: 'create',
+    rootId: 'user-agents',
+    name: 'guarded-skill',
+    description: 'Validated only, never written.',
+    body: 'text',
+  }
+
+  /** @param {object} options */
+  async function send(options) {
+    const res = fakeResponse()
+    await api.handler(fakeRequest(options), res)
+    return { status: captured(res).statusCode, payload: jsonBody(captured(res)) }
+  }
+  const post = (headers, extra = {}) => send({
+    method: 'POST',
+    url: `${API_PREFIX}/api/validate`,
+    headers,
+    body,
+    ...extra,
+  })
+
+  const noMarker = mutationHeaders()
+  delete noMarker['x-dsh-skills-studio']
+  // No body: a 403 here proves the guard runs before body parsing.
+  const missing = await send({ method: 'POST', url: `${API_PREFIX}/api/validate`, headers: noMarker })
+  assert.equal(missing.status, 403)
+  assert.equal(missing.payload.error.code, 'forbidden')
+  assert.match(missing.payload.error.message, /x-dsh-skills-studio/)
+
+  const wrongMarker = await post(mutationHeaders({ 'x-dsh-skills-studio': 'true' }))
+  assert.equal(wrongMarker.status, 403)
+  assert.equal(wrongMarker.payload.error.code, 'forbidden')
+
+  const crossOrigin = await post(mutationHeaders({ origin: 'https://evil.example' }))
+  assert.equal(crossOrigin.status, 403)
+  assert.equal(crossOrigin.payload.error.code, 'forbidden')
+  assert.match(crossOrigin.payload.error.message, /cross-origin/)
+
+  const malformedOrigin = await post(mutationHeaders({ origin: 'http://[::1' }))
+  assert.equal(malformedOrigin.status, 403)
+  assert.match(malformedOrigin.payload.error.message, /malformed Origin/)
+
+  const noHost = mutationHeaders({ origin: 'http://127.0.0.1:49473' })
+  delete noHost.host
+  const unverifiableOrigin = await post(noHost)
+  assert.equal(unverifiableOrigin.status, 403)
+  assert.match(unverifiableOrigin.payload.error.message, /cross-origin/)
+
+  const textPlain = await post(mutationHeaders({ 'content-type': 'text/plain' }))
+  assert.equal(textPlain.status, 415)
+  assert.equal(textPlain.payload.error.code, 'unsupported-media-type')
+
+  const accepted = await post(mutationHeaders())
+  assert.equal(accepted.status, 200)
+  assert.equal(accepted.payload.ok, true)
+
+  const charset = await post(mutationHeaders({ 'content-type': 'application/json; charset=utf-8' }))
+  assert.equal(charset.status, 200)
+  assert.equal(charset.payload.ok, true)
+
+  // Reads stay unguarded, and a browserless in-process call skips the
+  // transport guard: the protection lives at the HTTP boundary only.
+  const read = await send({
+    method: 'GET',
+    url: `${API_PREFIX}/api/state`,
+    headers: { origin: 'https://evil.example' },
+  })
+  assert.equal(read.status, 200)
+  assert.equal(read.payload.ok, true)
+
+  const inProcess = await api.handle({ method: 'POST', url: `${API_PREFIX}/api/validate`, body })
+  assert.equal(inProcess.status, 200)
+  await assert.rejects(
+    () => stat(join(base, 'agents', 'skills', 'guarded-skill')),
+    error => error.code === 'ENOENT',
+  )
 })
 
 test('POST /validate never writes and returns field errors, conflicts, and warnings arrays', async (t) => {

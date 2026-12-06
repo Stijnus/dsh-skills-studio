@@ -467,7 +467,9 @@ window.__ModuleLoader__.load({
     function postJson(path, payload) {
       return fetchJson(API_BASE + path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        // The host rejects mutations without this marker (CSRF guard); a custom
+        // header also forces a preflight on cross-origin attempts.
+        headers: { 'content-type': 'application/json', 'x-dsh-skills-studio': '1' },
         body: JSON.stringify(payload || {}),
       })
     }

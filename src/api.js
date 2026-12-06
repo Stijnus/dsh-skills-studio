@@ -44,6 +44,16 @@ export const API_PREFIX = '/skills-studio'
 /** Request body cap; also the largest JSON body the handler will buffer. */
 export const BODY_LIMIT_BYTES = 1024 * 1024
 
+/**
+ * Header every mutating request must carry. A custom header is not settable by
+ * a cross-site form post or `sendBeacon`, so requiring it forces a CORS
+ * preflight that this handler never answers.
+ */
+export const CLIENT_MARKER_HEADER = 'x-dsh-skills-studio'
+
+/** The single accepted marker value. */
+export const CLIENT_MARKER_VALUE = '1'
+
 /** Default registry visibility deadline, per CONTRACT (2000 ms, polled every 50 ms). */
 const DEFAULT_REGISTRY_TIMEOUT_MS = 2000
 const DEFAULT_REGISTRY_POLL_MS = 50
@@ -903,11 +913,18 @@ export function createApi(options) {
             headers: { allow: route.methods.join(', ') },
           }
         } else if (method === 'POST') {
-          const read = await readJsonBody(req, BODY_LIMIT_BYTES)
-          if (read.ok) {
-            result = await handle({ method, url: url.pathname + url.search, body: read.value })
+          // Transport-level guard: reject a cross-site mutation before reading
+          // (or buffering) its body. `handle()` stays transport-agnostic.
+          const denied = validateMutationRequest(req)
+          if (denied !== undefined) {
+            result = denied
           } else {
-            result = read.result
+            const read = await readJsonBody(req, BODY_LIMIT_BYTES)
+            if (read.ok) {
+              result = await handle({ method, url: url.pathname + url.search, body: read.value })
+            } else {
+              result = read.result
+            }
           }
         } else {
           result = await handle({ method, url: url.pathname + url.search })
@@ -922,6 +939,70 @@ export function createApi(options) {
   }
 
   return { handler, handle, prefix: API_PREFIX }
+}
+
+/**
+ * Read one request header from a Node header bag or a `Headers` object.
+ * @param {{ headers?: unknown }} req
+ * @param {string} name lower-case header name
+ * @returns {string | undefined}
+ */
+function headerValue(req, name) {
+  const headers = req?.headers
+  if (headers === undefined || headers === null) return undefined
+  /** @type {unknown} */
+  let raw
+  if (typeof (/** @type {{ get?: unknown }} */ (headers).get) === 'function') {
+    raw = /** @type {{ get: (name: string) => string | null }} */ (headers).get(name)
+  } else if (typeof headers === 'object') {
+    raw = /** @type {Record<string, unknown>} */ (headers)[name]
+  }
+  if (typeof raw === 'string') return raw
+  if (Array.isArray(raw) && raw.length > 0) return String(raw[0])
+  return undefined
+}
+
+/**
+ * Transport guard for mutating routes: require the plugin's client marker and
+ * a JSON content type, and reject an Origin that does not match the request
+ * Host. The marker is the load-bearing check — a custom header forces a CORS
+ * preflight, which this handler never answers — while the Origin and
+ * content-type checks are defence in depth. Browserless clients (tests, scripts)
+ * may omit Origin; they can already forge any header.
+ * @param {import('node:http').IncomingMessage} req
+ * @returns {{ status: number, headers: Record<string, string>, payload: object } | undefined}
+ */
+function validateMutationRequest(req) {
+  if (headerValue(req, CLIENT_MARKER_HEADER) !== CLIENT_MARKER_VALUE) {
+    return failure(
+      403,
+      'forbidden',
+      `Mutating requests must carry "${CLIENT_MARKER_HEADER}: ${CLIENT_MARKER_VALUE}".`,
+    )
+  }
+  const origin = headerValue(req, 'origin')
+  if (origin !== undefined && origin !== '') {
+    /** @type {string} */
+    let originHost
+    try {
+      originHost = new URL(origin).host.toLowerCase()
+    } catch {
+      return failure(403, 'forbidden', 'Mutating request rejected: malformed Origin header.')
+    }
+    const host = headerValue(req, 'host')
+    if (host === undefined || host.toLowerCase() !== originHost) {
+      return failure(403, 'forbidden', 'Mutating request rejected: cross-origin request.')
+    }
+  }
+  const contentType = (headerValue(req, 'content-type') ?? '').split(';', 1)[0].trim().toLowerCase()
+  if (contentType !== 'application/json') {
+    return failure(
+      415,
+      'unsupported-media-type',
+      'Mutating requests must use content-type application/json.',
+    )
+  }
+  return undefined
 }
 
 /**

@@ -224,3 +224,24 @@ Final plugin hashes at hand-off match `raw/plugin-file-hashes.txt`
 (`src/api.js` `5960f4dc…`, `client.js` `aa185d3e…`) — pre-rename build, see the historical note;
 `node --test` 105/105 re-run by the Lead after the late fix. No scratch instances or background
 jobs remained after verification.
+
+## Hardening addendum — mutation transport guard (2026-12-06)
+
+A review found that the host handler parsed any request body without checking the request's
+provenance, so a cross-site page could POST a simple request (`text/plain`) to `/save` or
+`/install` and plant a skill in the writable root. The handler now requires
+`x-dsh-skills-studio: 1` and `content-type: application/json` on every POST, and rejects an
+`Origin` whose host differs from the request `Host` (`403 forbidden`; `415
+unsupported-media-type`). The check runs before the body is read; `handle()` stays
+transport-agnostic for tests.
+
+Verified:
+
+- `node --test` → **107/107** (new cases: marker, origin, content type, charset, read
+  exemption, in-process exemption, and a client/host marker-drift contract test).
+- Over a real socket (a minimal `node:http` server wrapping `createApi`, scratch temp roots):
+  `GET /state` with a foreign `Origin` → `200`; POST without the marker → `403`; marker +
+  `Origin: https://evil.example` → `403`; marker + `text/plain` → `415`; marker +
+  same-origin JSON → `200`. No skill file was written by the probe.
+- The running desktop app still served the old host module at review time; the guard becomes
+  live for the installed plugin after a restart, as with any replaced host package.

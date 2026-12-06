@@ -107,18 +107,34 @@ export function tempConfig(base, overrides = {}) {
  * @param {string} [input.url]
  * @param {unknown} [input.body] JSON-serializable body; a string is sent verbatim
  * @param {Buffer[]} [input.chunks] reject/override raw chunks
+ * @param {Record<string, string | string[]>} [input.headers] request headers (lower-case names)
  */
-export function fakeRequest({ method = 'GET', url = '/', body, chunks } = {}) {
+export function fakeRequest({ method = 'GET', url = '/', body, chunks, headers = {} } = {}) {
   const payload = chunks ?? (body === undefined
     ? []
     : [Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))])
   return {
     method,
     url,
-    headers: {},
+    headers,
     async *[Symbol.asyncIterator]() {
       for (const chunk of payload) yield chunk
     },
+  }
+}
+
+/**
+ * Headers a same-origin mutation carries from the shipped client.
+ * @param {object} [overrides]
+ * @returns {Record<string, string>}
+ */
+export function mutationHeaders(overrides = {}) {
+  return {
+    host: '127.0.0.1:49473',
+    origin: 'http://127.0.0.1:49473',
+    'content-type': 'application/json',
+    'x-dsh-skills-studio': '1',
+    ...overrides,
   }
 }
 

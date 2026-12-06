@@ -118,8 +118,13 @@ when missing). Project roots need a `cwd`; without one, skip them.
 Prefix `/skills-studio`, JSON only, `cache-control: no-store`, body cap 1 MiB.
 Breaking in 0.2.0: the prefix moved from `/skills-manager`; see the upgrade section in
 [README.md](README.md#upgrading-from-01x-and-dsh-skills-manager).
+Mutating requests (`/validate`, `/save`, `/delete`, `/install`) are transport-guarded before
+the body is read: they must carry `x-dsh-skills-studio: 1` and `content-type:
+application/json`, and an `Origin` header, when present, must match the request `Host`.
+Failures are `403 forbidden` or `415 unsupported-media-type`. The guard protects the HTTP
+boundary only; `handle()` is transport-agnostic and unprefixed by it.
 Success envelope `{ ok: true, ... }`. Failure:
-`{ ok: false, error: { code, message, details? } }` with status 400/404/405/413/422/409/500.
+`{ ok: false, error: { code, message, details? } }` with status 400/403/404/405/409/413/415/422/500.
 Validation responses additionally carry `{ errors, conflicts, warnings }` (see below).
 
 ### GET `/skills-studio/api/state?cwd=<abs path>`
@@ -315,7 +320,8 @@ any regular files/dirs inside that bundle — just never outside it).
 - `inject = ['slots']`; everything else via `ctx.get()`. Never throw from `apply` or from a
   render when an optional service is missing.
 - Fetch `GET /skills-studio/api/state` on mount, after every mutation, and on manual
-  refresh. Same-origin `fetch(url, { credentials: 'same-origin' })`.
+  refresh. Same-origin `fetch(url, { credentials: 'same-origin' })`. Every POST sends
+  `content-type: application/json` and `x-dsh-skills-studio: 1`.
 - Layout (translated from the active moodboard language into the DSH settings shell):
   a compact hero row (title from the shell already; use a one-line subtitle), a stat strip
   (installed / available / conflicts), one accent primary button "Add skill", a search
