@@ -131,14 +131,20 @@ shell performs the package operation and recomposes the app). After installation
 **Skills** section appears in Settings immediately; a restart is only needed if the shell
 reports `restart-required`.
 
-The current live install on this machine uses the hand-managed profile path instead: a
-`node_modules/dsh-skills-studio` symlink plus a profile-patch row (see
-[SKILLS-VERIFICATION.md](SKILLS-VERIFICATION.md) §4). DSH's profile HMR loads both halves
-into the running app without a restart. Durability caveat: because the profile
-`package.json` does not declare the package, a later plugin-manager / pnpm operation can
-prune the symlink; re-run the desktop plugin install (or add the `link:` dependency) after
-such an operation. The profile patch keeps the row, so a restart with the symlink restored
-brings the section back.
+The live install on this machine declares the bundle properly: `dsh-skills-studio` is a
+`link:` dependency in the desktop profile's `package.json` and appears in
+`dsh.profile.bundles`, so the plugin manager reports it as installed — Discover shows
+**Installed** for it instead of an Install button — and pnpm keeps the symlink across
+later installs. The profile patch supplies the row's config (`libraries`) as a
+`- id: skills-studio` override of the bundle's own `insert` row, so the row is not
+duplicated (see [SKILLS-VERIFICATION.md](SKILLS-VERIFICATION.md) §4 for the original
+hand-managed history). DSH's profile HMR loads both halves into the running app without a
+restart.
+
+A hand-managed `node_modules` symlink alone does not count as installed: the market reads
+`dependencies` from the profile manifest, not `node_modules`, so a plugin that is only
+linked and inserted by a patch row still shows **Install** in Discover. Declare it with
+`dsh plugin --profile desktop add link:<this directory>` to make it an owned install.
 
 ## Upgrading from 0.1.x (and `dsh-skills-manager`)
 
