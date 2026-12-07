@@ -22,3 +22,26 @@ Entries for releases before 0.2.3 are on the
   `dsh-skills-manager` package.
 - `CONTRACT.md` documents the mutation transport guard and the new status
   codes; `SKILLS-VERIFICATION.md` records the hardening evidence.
+
+## 0.2.4 — 2026-12-07
+
+### Security
+
+- Skill mutations (`/validate`, `/save`, `/delete`, `/install`) now also require
+  an **authenticated Harness session**. The handler asks the web client's
+  Connection service (`ctx.connection.requestRejection()`) to apply its
+  Host/Origin fence and verify the signed browser cookie (or `/connect` API
+  credential) before the body is read. A caller that can forge the client marker
+  but holds no session is refused with `401 session-required`; an untrusted
+  request gets `403 forbidden`; a profile that mounts no web client answers
+  `503 session-unavailable` for mutations instead of writing unauthenticated.
+- Verified end to end against a scratch `dsh web` instance: an unauthenticated
+  POST is refused with no file written, a token-exchanged browser cookie makes
+  save and delete succeed, a cookie bound to another authority is refused, and
+  reads stay available.
+
+### Changed
+
+- `README.md` and `CONTRACT.md` document the session requirement, the new error
+  codes, and the client's reload hint; the transport guard is now described as
+  defence in depth rather than the only boundary.

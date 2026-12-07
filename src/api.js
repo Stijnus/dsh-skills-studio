@@ -4,7 +4,9 @@
  *
  * Routes are mounted under the `/skills-studio` prefix registered by
  * `index.js`; the paths below are absolute so the handler can also be driven
- * directly in tests. The handler never throws: every failure becomes an
+ * directly in tests. Every POST route requires an authenticated Harness session
+ * (checked through the Connection service) and refuses to run in a profile that
+ * cannot authenticate one. The handler never throws: every failure becomes an
  * `{ ok:false, error:{ code, message } }` envelope.
  *
  * @module dsh-skills-studio/api
@@ -53,6 +55,19 @@ export const CLIENT_MARKER_HEADER = 'x-dsh-skills-studio'
 
 /** The single accepted marker value. */
 export const CLIENT_MARKER_VALUE = '1'
+
+/**
+ * Routes that change skill files (plus the dry-run the page uses to prepare a
+ * write). These require an authenticated Harness session on top of the client
+ * marker: the marker only proves the caller could set a custom header, while
+ * the Connection service proves a live signed browser (or `/connect`) credential.
+ */
+const SESSION_REQUIRED_PATHS = new Set([
+  `${API_PREFIX}/api/validate`,
+  `${API_PREFIX}/api/save`,
+  `${API_PREFIX}/api/delete`,
+  `${API_PREFIX}/api/install`,
+])
 
 /** Default registry visibility deadline, per CONTRACT (2000 ms, polled every 50 ms). */
 const DEFAULT_REGISTRY_TIMEOUT_MS = 2000
@@ -137,6 +152,69 @@ export function createApi(options) {
       // Cordis proxy rejects uninjected property reads; stay optional.
     }
     return undefined
+  }
+
+  /**
+   * Read the optional web-client Connection service. It owns browser
+   * authentication (the signed session cookie) and the Host/Origin fence;
+   * `requestRejection()` is the public protocol for another Web route to adopt
+   * both. Plugins load in profiles without a web client, so this stays
+   * optional — but a mutation route refuses to run without it.
+   * @returns {{ requestRejection?: (request: { headers: unknown }) => 401 | 403 | undefined } | undefined}
+   */
+  function getConnectionService() {
+    if (ctx !== undefined && ctx !== null && typeof ctx.get === 'function') {
+      try {
+        const service = ctx.get('connection')
+        if (service !== undefined && service !== null) return service
+      } catch {
+        // No Connection in this context; mutations fail closed below.
+      }
+    }
+    return undefined
+  }
+
+  /**
+   * Require a live authenticated Harness session for one mutating request.
+   * The Connection service checks its Host/Origin fence and the signed browser
+   * cookie (or an API credential) and answers `401` for an unauthenticated
+   * caller, `403` for an untrusted one. A profile that mounts no web client
+   * cannot authenticate anything, so it refuses the mutation instead of
+   * silently accepting an unauthenticated write.
+   * @param {import('node:http').IncomingMessage} req
+   * @param {string} pathname
+   * @returns {{ status: number, headers: Record<string, string>, payload: object } | undefined}
+   */
+  function requireSession(req, pathname) {
+    if (!SESSION_REQUIRED_PATHS.has(pathname)) return undefined
+    const connection = getConnectionService()
+    if (connection === undefined || typeof connection.requestRejection !== 'function') {
+      return failure(
+        503,
+        'session-unavailable',
+        'This host profile mounts no Harness web client, so an authenticated session cannot be checked; skill mutations are disabled here.',
+      )
+    }
+    /** @type {401 | 403 | undefined} */
+    let rejection
+    try {
+      rejection = connection.requestRejection(req)
+    } catch (error) {
+      return failure(503, 'session-unavailable', `The Harness session could not be checked: ${errorMessage(error)}`)
+    }
+    if (rejection === undefined) return undefined
+    if (rejection === 401) {
+      return failure(
+        401,
+        'session-required',
+        'Skill edits and installs require an authenticated Harness session. Reload the Harness window so it re-authenticates, then try again.',
+      )
+    }
+    return failure(
+      403,
+      'forbidden',
+      'Mutating request rejected: it did not pass the Harness Host/Origin trust check.',
+    )
   }
 
   /**
@@ -846,7 +924,10 @@ export function createApi(options) {
   // ------------------------------------------------------------------------
 
   /**
-   * Route one already-parsed request.
+   * Route one already-parsed request. This is the in-process surface the HTTP
+   * handler and the tests drive; it performs no transport or session checks,
+   * because it has no socket, headers, or cookie. Every request that arrives
+   * over HTTP passes `handler` first, which is where both guards live.
    * @param {{ method?: string, url?: string, body?: unknown }} request
    * @returns {Promise<{ status: number, headers: Record<string, string>, payload: object }>}
    */
@@ -913,9 +994,12 @@ export function createApi(options) {
             headers: { allow: route.methods.join(', ') },
           }
         } else if (method === 'POST') {
-          // Transport-level guard: reject a cross-site mutation before reading
-          // (or buffering) its body. `handle()` stays transport-agnostic.
+          // Transport-level guards: reject a cross-site or unauthenticated
+          // mutation before reading (or buffering) its body. Authorization
+          // (session + trust) comes from the Connection service; `handle()`
+          // stays transport-agnostic.
           const denied = validateMutationRequest(req)
+            ?? requireSession(req, url.pathname)
           if (denied !== undefined) {
             result = denied
           } else {
@@ -965,10 +1049,10 @@ function headerValue(req, name) {
 /**
  * Transport guard for mutating routes: require the plugin's client marker and
  * a JSON content type, and reject an Origin that does not match the request
- * Host. The marker is the load-bearing check — a custom header forces a CORS
- * preflight, which this handler never answers — while the Origin and
- * content-type checks are defence in depth. Browserless clients (tests, scripts)
- * may omit Origin; they can already forge any header.
+ * Host. Together with the authenticated-session check in `requireSession`, this
+ * keeps a cross-site page from driving the API; the marker alone only proves a
+ * caller could set a custom header, which is why the Connection service — not
+ * this guard — is the load-bearing identity check.
  * @param {import('node:http').IncomingMessage} req
  * @returns {{ status: number, headers: Record<string, string>, payload: object } | undefined}
  */

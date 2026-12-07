@@ -1,0 +1,79 @@
+{
+  "verifiedAt": "2026-12-07T22:00Z",
+  "plugin": "dsh-skills-studio 0.2.4 (working tree)",
+  "dsh": "0.2.2-rc.5",
+  "harness": "scratch dsh web, DSH_HOME=/tmp/skills-auth-home, DSH_AGENTS_HOME=/tmp/skills-auth-home/agents, 127.0.0.1:59731",
+  "session": "launch-token exchange at GET /?token=… (303), HttpOnly signed cookie bound to 127.0.0.1:59731",
+  "checks": [
+    {
+      "id": "unauth-validate",
+      "request": "POST /skills-studio/api/validate, marker + same-origin, no cookie",
+      "status": 401,
+      "errorCode": "session-required",
+      "pass": true
+    },
+    {
+      "id": "unauth-save",
+      "request": "POST /skills-studio/api/save, marker + same-origin, no cookie, valid create draft",
+      "status": 401,
+      "errorCode": "session-required",
+      "wroteFile": false,
+      "observedTree": ["auth-probe"],
+      "pass": true
+    },
+    {
+      "id": "token-exchange",
+      "request": "GET /?token=<launch token>",
+      "status": 303,
+      "setCookie": "dsh-auth-<authority hash>=v1.<signed payload>; HttpOnly; SameSite=Strict; Path=/",
+      "pass": true
+    },
+    {
+      "id": "auth-validate",
+      "request": "POST /skills-studio/api/validate with the exchanged cookie",
+      "status": 200,
+      "ok": true,
+      "pass": true
+    },
+    {
+      "id": "auth-save",
+      "request": "POST /skills-studio/api/save with the exchanged cookie",
+      "status": 200,
+      "ok": true,
+      "written": "/tmp/skills-auth-home/agents/skills/auth-probe/SKILL.md",
+      "pass": true
+    },
+    {
+      "id": "auth-delete",
+      "request": "POST /skills-studio/api/delete with the exchanged cookie and the sha256 the save returned",
+      "status": 200,
+      "ok": true,
+      "removed": "auth-probe/SKILL.md",
+      "pass": true
+    },
+    {
+      "id": "foreign-authority-cookie",
+      "request": "POST /skills-studio/api/validate with the 127.0.0.1:59731 cookie but Host/Origin 127.0.0.1:59732",
+      "status": 401,
+      "errorCode": "session-required",
+      "pass": true
+    },
+    {
+      "id": "reads-unchanged",
+      "request": "GET /skills-studio/api/state with no cookie",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "id": "browser-session",
+      "tool": "playwright-core + system Chrome, headless, no-sandbox",
+      "page": "http://127.0.0.1:59731/?token=…",
+      "cookieVisibleToScript": "",
+      "authenticatedValidateFromPage": { "status": 200, "ok": true },
+      "afterClearCookies": { "status": 401, "errorCode": "session-required" },
+      "stateAfterClearCookies": 200,
+      "pass": true
+    }
+  ],
+  "tests": { "command": "node --test", "total": 108, "pass": 108, "fail": 0 }
+}

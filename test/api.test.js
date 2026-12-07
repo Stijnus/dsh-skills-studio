@@ -11,6 +11,7 @@ import { API_PREFIX, BODY_LIMIT_BYTES, createApi } from '../src/api.js'
 import { normalizeConfig } from '../src/config.js'
 import { serializeSkillFile } from '../src/frontmatter.js'
 import {
+  fakeConnection,
   fakeCtx,
   fakeRequest,
   fakeResponse,
@@ -34,7 +35,10 @@ async function fixture(base, options = {}) {
   })
   const api = createApi({
     config,
-    ctx: options.ctx,
+    // The web page always speaks to a profile that mounts Connection; tests
+    // that assert the unauthenticated or connection-less paths pass their own
+    // ctx instead.
+    ctx: options.ctx ?? fakeCtx({ connection: fakeConnection() }),
     registryTimeoutMs: options.registryTimeoutMs ?? 120,
     registryPollMs: options.registryPollMs ?? 5,
   })
@@ -311,6 +315,80 @@ test('mutating routes require the client marker, same origin, and a JSON content
     () => stat(join(base, 'agents', 'skills', 'guarded-skill')),
     error => error.code === 'ENOENT',
   )
+})
+
+test('mutating routes require an authenticated Harness session', async (t) => {
+  const base = await tempWorkspace(t)
+  const draft = {
+    action: 'create',
+    rootId: 'user-agents',
+    name: 'unauthenticated-skill',
+    description: 'Must never reach disk without a session.',
+    body: 'text',
+  }
+
+  /** @param {object} ctx @param {string} path @param {Record<string, string>} [headers] */
+  async function post(ctx, path, headers = mutationHeaders()) {
+    const { api } = await fixture(base, { ctx })
+    const res = fakeResponse()
+    await api.handler(fakeRequest({
+      method: 'POST',
+      url: `${API_PREFIX}${path}`,
+      headers,
+      body: draft,
+    }), res)
+    return { status: captured(res).statusCode, payload: jsonBody(captured(res)) }
+  }
+
+  // No signed browser cookie: the Connection service answers 401.
+  const unauthenticated = await post(fakeCtx({ connection: fakeConnection({ rejection: 401 }) }), '/api/save')
+  assert.equal(unauthenticated.status, 401)
+  assert.equal(unauthenticated.payload.error.code, 'session-required')
+  assert.match(unauthenticated.payload.error.message, /authenticated Harness session/)
+  await assert.rejects(
+    () => stat(join(base, 'agents', 'skills', 'unauthenticated-skill')),
+    error => error.code === 'ENOENT',
+    'an unauthenticated save must not touch disk',
+  )
+
+  // A live session that fails the Host/Origin fence: 403 from Connection.
+  const untrusted = await post(fakeCtx({ connection: fakeConnection({ rejection: 403 }) }), '/api/install')
+  assert.equal(untrusted.status, 403)
+  assert.equal(untrusted.payload.error.code, 'forbidden')
+
+  // A profile without a web client cannot authenticate, so it fails closed.
+  const noConnection = await post(fakeCtx({}), '/api/delete')
+  assert.equal(noConnection.status, 503)
+  assert.equal(noConnection.payload.error.code, 'session-unavailable')
+  assert.match(noConnection.payload.error.message, /cannot be checked/)
+
+  // A broken admission is reported, never treated as authenticated.
+  const broken = await post(fakeCtx({ connection: fakeConnection({ rejection: 'throw' }) }), '/api/validate')
+  assert.equal(broken.status, 503)
+  assert.equal(broken.payload.error.code, 'session-unavailable')
+
+  // A signed-in browser passes, and the guard hands Connection the real request.
+  const connection = fakeConnection()
+  const accepted = await post(fakeCtx({ connection }), '/api/validate')
+  assert.equal(accepted.status, 200)
+  assert.equal(accepted.payload.ok, true)
+  assert.equal(connection.admitted().length, 1)
+  assert.equal(connection.admitted()[0]?.headers?.host, '127.0.0.1:49473')
+
+  // The marker is still checked first, so a page that is not the shipped
+  // client never reaches the session check.
+  const headers = mutationHeaders()
+  delete headers['x-dsh-skills-studio']
+  const noMarker = await post(fakeCtx({ connection: fakeConnection({ rejection: 401 }) }), '/api/save', headers)
+  assert.equal(noMarker.status, 403)
+  assert.equal(noMarker.payload.error.code, 'forbidden')
+
+  // Reads stay open to the page even in a profile that cannot authenticate.
+  const { api } = await fixture(base, { ctx: fakeCtx({}) })
+  const readRes = fakeResponse()
+  await api.handler(fakeRequest({ method: 'GET', url: `${API_PREFIX}/api/state` }), readRes)
+  assert.equal(captured(readRes).statusCode, 200)
+  assert.equal(jsonBody(captured(readRes)).ok, true)
 })
 
 test('POST /validate never writes and returns field errors, conflicts, and warnings arrays', async (t) => {

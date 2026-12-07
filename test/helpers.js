@@ -184,6 +184,25 @@ export function fakeCtx(services = {}, extra = {}) {
 }
 
 /**
+ * Fake `ctx.connection` admission. `rejection` is what the Host would answer
+ * for this caller: `401` when unauthenticated, `403` when untrusted, or
+ * `undefined` for a live signed session. `'throw'` models a broken auth state.
+ * @param {{ rejection?: 401 | 403 | 'throw' }} [input]
+ */
+export function fakeConnection({ rejection } = {}) {
+  /** @type {{ headers?: unknown }[]} */
+  const admitted = []
+  return {
+    admitted: () => admitted,
+    requestRejection(request) {
+      admitted.push(request)
+      if (rejection === 'throw') throw new Error('browser auth exploded')
+      return rejection
+    },
+  }
+}
+
+/**
  * Fake `ctx.skills` registry: returns `catalog` once `afterCalls` calls have
  * happened, which lets a test drive the polling probe.
  * @param {object} input

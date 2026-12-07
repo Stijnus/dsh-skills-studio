@@ -207,18 +207,32 @@ moved from `/skills-manager/api` (see
 | `POST /install` | copy a library skill into the writable root (update requires overwrite + expected sha) |
 | `GET /health` | liveness + resolved roots |
 
-Mutating routes (`/validate`, `/save`, `/delete`, `/install`) require the shipped client's
-`x-dsh-skills-studio: 1` header and `content-type: application/json`, and reject an `Origin`
-whose host differs from the request `Host` (`403`; `415` for a non-JSON content type). The
-marker stops a cross-site page from driving the API; it does not authenticate a local process,
-which can forge any header and already has the user's file access.
+Mutating routes (`/validate`, `/save`, `/delete`, `/install`) are guarded twice,
+before the body is read. They require the shipped client's
+`x-dsh-skills-studio: 1` header and `content-type: application/json`, and reject
+an `Origin` whose host differs from the request `Host` (`403`; `415` for a
+non-JSON content type). They also require an **authenticated Harness session**:
+the host asks the web client's Connection service (`ctx.connection.requestRejection`)
+to verify the signed browser cookie or `/connect` credential behind the request.
+A missing or expired credential answers `401 session-required`; a request that
+fails the Host/Origin trust fence answers `403`; a profile that mounts no web
+client cannot authenticate anything and answers `503 session-unavailable`
+instead of accepting an unauthenticated write. The marker alone stops a
+cross-site page (`fetch` with a custom header forces a CORS preflight the
+handler never answers); the session is what proves the caller is the signed-in
+Harness user.
 
 The full request/response contract, conflict rules and write format are in
 [`CONTRACT.md`](CONTRACT.md).
 
 ## Verification
 
-- Host logic: `node --test` → 107 tests, no dependencies, temp dirs only.
+- Host logic: `node --test` → 108 tests, no dependencies, temp dirs only.
+- Session authentication (0.2.4): verified against a real scratch `dsh web`
+  instance and a real Chrome page — unauthenticated POST → `401 session-required`
+  with no file written, token-exchanged browser cookie → save/delete succeed,
+  cookie replayed against another authority → `401`, reads unchanged. Evidence:
+  [`SKILLS-VERIFICATION.md`](SKILLS-VERIFICATION.md) (session-authentication addendum).
 - Independent end-to-end verification (0.1.1 build, pre-rename): 61/61 host API assertions
   against a real scratch DSH instance, 28/28 real-browser GUI assertions
   (add/edit/delete/install, duplicate blocked before save, a11y, light+dark), desktop delivery

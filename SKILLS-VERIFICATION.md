@@ -245,3 +245,33 @@ Verified:
   same-origin JSON → `200`. No skill file was written by the probe.
 - The running desktop app still served the old host module at review time; the guard becomes
   live for the installed plugin after a restart, as with any replaced host package.
+
+## Session-authentication addendum — 0.2.4 (2026-12-07)
+
+A reviewer asked that skill edits and installs require an authenticated Harness session, not
+only the client marker (which any local process can forge). The HTTP handler now asks the web
+client's Connection service to admit every POST: `ctx.connection.requestRejection(req)` applies
+the Connection Host/Origin fence and verifies the signed browser cookie (or `/connect` API
+credential) before the body is read. Codes: `401 session-required` (no or expired credential),
+`403 forbidden` (failed trust fence), `503 session-unavailable` (profile mounts no web client,
+so nothing can be authenticated). Reads are unchanged; `handle()` stays the transport-agnostic
+in-process surface.
+
+Verified on **DSH 0.2.2-rc.5** with a scratch `dsh web` instance
+(`DSH_HOME=/tmp/skills-auth-home`, port 59731, fresh credentials) and a real Chrome page driven
+by playwright-core. Evidence: [`raw/session-auth-final.json`](verify/raw/session-auth-final.json).
+
+| Check | Observed | Pass |
+|---|---|---|
+| `POST /validate`, marker + same-origin, no cookie | `401 session-required` | yes |
+| `POST /save`, valid create draft, no cookie | `401 session-required`; no file written | yes |
+| `GET /?token=…` launch-token exchange | `303`, HttpOnly signed cookie for `127.0.0.1:59731` | yes |
+| `POST /validate` with the exchanged cookie | `200`, `ok:true` | yes |
+| `POST /save` / `POST /delete` with the cookie | `200`; file created, then removed | yes |
+| Same cookie replayed with Host/Origin `127.0.0.1:59732` | `401 session-required` (authority-bound) | yes |
+| `GET /state` without a cookie | `200` (reads unchanged) | yes |
+| Real browser: page POST before/after clearing cookies | `200` / `401`; `document.cookie` empty (HttpOnly) | yes |
+
+`node --test` → **108/108**, including a new case that drives the handler with an
+unauthenticated, untrusted, connection-less, and broken admission, asserts no write happens,
+and confirms the transport marker is still checked first.
