@@ -228,16 +228,22 @@ cross-site page (`fetch` with a custom header forces a CORS preflight the
 handler never answers); the session is what proves the caller is the signed-in
 Harness user.
 
+The two GET routes that return skill data (`/state`, `/skill`) require the same
+session. They carry no marker or content type, so the session is their whole
+fence — without it a rebound origin could list every installed skill and dump
+each instruction file. `/health` stays open because it returns no skill data.
+
 The full request/response contract, conflict rules and write format are in
 [`CONTRACT.md`](CONTRACT.md).
 
 ## Verification
 
-- Host logic: `node --test` → 108 tests, no dependencies, temp dirs only.
+- Host logic: `node --test` → 109 tests, no dependencies, temp dirs only.
 - Session authentication (0.2.4): verified against a real scratch `dsh web`
   instance and a real Chrome page — unauthenticated POST → `401 session-required`
   with no file written, token-exchanged browser cookie → save/delete succeed,
-  cookie replayed against another authority → `401`, reads unchanged. Evidence:
+  cookie replayed against another authority → `401`; reads were still open in that
+  build and now require the same session. Evidence:
   [`SKILLS-VERIFICATION.md`](SKILLS-VERIFICATION.md) (session-authentication addendum).
 - Independent end-to-end verification (0.1.1 build, pre-rename): 61/61 host API assertions
   against a real scratch DSH instance, 28/28 real-browser GUI assertions

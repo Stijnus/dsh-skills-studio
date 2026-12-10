@@ -127,8 +127,11 @@ client's Connection service (`ctx.connection.requestRejection`) to check its
 Host/Origin fence and the signed browser cookie (or `/connect` API credential).
 Failures are `401 session-required`, `403 forbidden` (untrusted request), or
 `503 session-unavailable` when the profile mounts no web client and therefore
-cannot authenticate anything. Both guards protect the HTTP boundary only;
-`handle()` is transport-agnostic and unprefixed by them.
+cannot authenticate anything. The two GET routes that return skill data
+(`/state`, `/skill`) require the same session; they carry no marker or content
+type, so the session is their whole fence. `/api/health` stays open and returns
+no skill data. The guards protect the HTTP boundary only; `handle()` is
+transport-agnostic and unprefixed by them.
 Success envelope `{ ok: true, ... }`. Failure:
 `{ ok: false, error: { code, message, details? } }` with status 400/401/403/404/405/409/413/415/422/500/503.
 Validation responses additionally carry `{ errors, conflicts, warnings }` (see below).

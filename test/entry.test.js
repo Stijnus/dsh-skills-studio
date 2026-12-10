@@ -8,12 +8,12 @@ import test from 'node:test'
 import plugin, { apply, inject, name } from '../index.js'
 import { API_PREFIX } from '../src/api.js'
 import { ConfigError } from '../src/config.js'
-import { fakeRequest, fakeResponse, jsonBody, tempConfig, tempWorkspace } from './helpers.js'
+import { fakeConnection, fakeRequest, fakeResponse, jsonBody, tempConfig, tempWorkspace } from './helpers.js'
 
 /**
  * Minimal Cordis-shaped host that records route and effect registrations.
  */
-function fakeHost() {
+function fakeHost(services = {}) {
   /** @type {object[]} */
   const routes = []
   /** @type {{ execute: Function, label: string }[]} */
@@ -34,8 +34,8 @@ function fakeHost() {
       disposers.push(execute())
     },
     logger: { info() {} },
-    get() {
-      return undefined
+    get(name) {
+      return services[name]
     },
   }
   return { ctx, routes, effects, disposers }
@@ -101,7 +101,8 @@ test('apply does not require effect, logger, or the optional skills service', ()
 
 test('the registered handler serves the real state endpoint', async (t) => {
   const base = await tempWorkspace(t)
-  const { ctx, routes } = fakeHost()
+  // The read routes require a session, so the host must supply Connection.
+  const { ctx, routes } = fakeHost({ connection: fakeConnection() })
   apply(ctx, tempConfig(base))
   const res = fakeResponse()
   await routes[0].handler(fakeRequest({ method: 'GET', url: `${API_PREFIX}/api/state` }), res)

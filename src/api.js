@@ -4,10 +4,13 @@
  *
  * Routes are mounted under the `/skills-studio` prefix registered by
  * `index.js`; the paths below are absolute so the handler can also be driven
- * directly in tests. Every POST route requires an authenticated Harness session
- * (checked through the Connection service) and refuses to run in a profile that
- * cannot authenticate one. The handler never throws: every failure becomes an
- * `{ ok:false, error:{ code, message } }` envelope.
+ * directly in tests. Every route that reads or writes skill data — the GET
+ * routes that return the inventory and the instruction file contents included —
+ * requires an authenticated Harness session (checked through the Connection
+ * service) and refuses to run in a profile that cannot authenticate one. Only
+ * `/api/health`, which returns no skill data, stays open. The handler never
+ * throws: every failure becomes an `{ ok:false, error:{ code, message } }`
+ * envelope.
  *
  * @module dsh-skills-studio/api
  */
@@ -57,12 +60,19 @@ export const CLIENT_MARKER_HEADER = 'x-dsh-skills-studio'
 export const CLIENT_MARKER_VALUE = '1'
 
 /**
- * Routes that change skill files (plus the dry-run the page uses to prepare a
- * write). These require an authenticated Harness session on top of the client
- * marker: the marker only proves the caller could set a custom header, while
- * the Connection service proves a live signed browser (or `/connect`) credential.
+ * Routes that read or change skill data: the mutations, the dry-run the page
+ * uses to prepare a write, and the two GET routes that return the inventory
+ * (`/state`) and instruction file contents (`/skill`). All of them require an
+ * authenticated Harness session. On the mutations the session sits on top of
+ * the client marker: the marker only proves the caller could set a custom
+ * header, while the Connection service proves a live signed browser (or
+ * `/connect`) credential. Reads carry no marker, so the session is their whole
+ * fence — without it a rebound origin could list and dump every installed
+ * skill. `/api/health` is deliberately absent: it returns no skill data.
  */
 const SESSION_REQUIRED_PATHS = new Set([
+  `${API_PREFIX}/api/state`,
+  `${API_PREFIX}/api/skill`,
   `${API_PREFIX}/api/validate`,
   `${API_PREFIX}/api/save`,
   `${API_PREFIX}/api/delete`,
@@ -175,12 +185,12 @@ export function createApi(options) {
   }
 
   /**
-   * Require a live authenticated Harness session for one mutating request.
-   * The Connection service checks its Host/Origin fence and the signed browser
-   * cookie (or an API credential) and answers `401` for an unauthenticated
-   * caller, `403` for an untrusted one. A profile that mounts no web client
-   * cannot authenticate anything, so it refuses the mutation instead of
-   * silently accepting an unauthenticated write.
+   * Require a live authenticated Harness session for one request that reads or
+   * writes skill data. The Connection service checks its Host/Origin fence and
+   * the signed browser cookie (or an API credential) and answers `401` for an
+   * unauthenticated caller, `403` for an untrusted one. A profile that mounts
+   * no web client cannot authenticate anything, so it refuses the request
+   * instead of silently serving or accepting skill data.
    * @param {import('node:http').IncomingMessage} req
    * @param {string} pathname
    * @returns {{ status: number, headers: Record<string, string>, payload: object } | undefined}
@@ -192,7 +202,7 @@ export function createApi(options) {
       return failure(
         503,
         'session-unavailable',
-        'This host profile mounts no Harness web client, so an authenticated session cannot be checked; skill mutations are disabled here.',
+        'This host profile mounts no Harness web client, so an authenticated session cannot be checked; skill data is disabled here.',
       )
     }
     /** @type {401 | 403 | undefined} */
@@ -207,13 +217,13 @@ export function createApi(options) {
       return failure(
         401,
         'session-required',
-        'Skill edits and installs require an authenticated Harness session. Reload the Harness window so it re-authenticates, then try again.',
+        'Skill data requires an authenticated Harness session. Reload the Harness window so it re-authenticates, then try again.',
       )
     }
     return failure(
       403,
       'forbidden',
-      'Mutating request rejected: it did not pass the Harness Host/Origin trust check.',
+      'Request rejected: it did not pass the Harness Host/Origin trust check.',
     )
   }
 
@@ -1011,7 +1021,13 @@ export function createApi(options) {
             }
           }
         } else {
-          result = await handle({ method, url: url.pathname + url.search })
+          // Reads carry no client marker, so the session is their whole fence:
+          // an unauthenticated or rebound caller must not reach the inventory
+          // or the instruction file contents.
+          const denied = requireSession(req, url.pathname)
+          result = denied === undefined
+            ? await handle({ method, url: url.pathname + url.search })
+            : denied
         }
       }
     } catch (error) {

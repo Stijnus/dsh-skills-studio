@@ -299,15 +299,9 @@ test('mutating routes require the client marker, same origin, and a JSON content
   assert.equal(charset.status, 200)
   assert.equal(charset.payload.ok, true)
 
-  // Reads stay unguarded, and a browserless in-process call skips the
-  // transport guard: the protection lives at the HTTP boundary only.
-  const read = await send({
-    method: 'GET',
-    url: `${API_PREFIX}/api/state`,
-    headers: { origin: 'https://evil.example' },
-  })
-  assert.equal(read.status, 200)
-  assert.equal(read.payload.ok, true)
+  // Reads need neither the marker nor a content type; their admission is the
+  // session alone, covered by the read-routes test below. A browserless
+  // in-process call skips the transport guards: they live at the HTTP boundary.
 
   const inProcess = await api.handle({ method: 'POST', url: `${API_PREFIX}/api/validate`, body })
   assert.equal(inProcess.status, 200)
@@ -383,12 +377,89 @@ test('mutating routes require an authenticated Harness session', async (t) => {
   assert.equal(noMarker.status, 403)
   assert.equal(noMarker.payload.error.code, 'forbidden')
 
-  // Reads stay open to the page even in a profile that cannot authenticate.
+  // Reads fail closed in a profile that cannot authenticate, exactly like
+  // the mutations above.
   const { api } = await fixture(base, { ctx: fakeCtx({}) })
   const readRes = fakeResponse()
   await api.handler(fakeRequest({ method: 'GET', url: `${API_PREFIX}/api/state` }), readRes)
-  assert.equal(captured(readRes).statusCode, 200)
-  assert.equal(jsonBody(captured(readRes)).ok, true)
+  assert.equal(captured(readRes).statusCode, 503)
+  assert.equal(jsonBody(captured(readRes)).error.code, 'session-unavailable')
+})
+
+test('read routes require an authenticated Harness session', async (t) => {
+  const base = await tempWorkspace(t)
+  await writeBundleSkill(join(base, 'agents', 'skills'), 'readable-skill', {
+    description: 'Served only to a signed-in session.',
+  })
+
+  /** @param {object} ctx @param {string} path */
+  async function get(ctx, path) {
+    const { api } = await fixture(base, { ctx })
+    const res = fakeResponse()
+    await api.handler(fakeRequest({
+      method: 'GET',
+      url: `${API_PREFIX}${path}`,
+      headers: { host: '127.0.0.1:49473', origin: 'http://127.0.0.1:49473' },
+    }), res)
+    return { status: captured(res).statusCode, payload: jsonBody(captured(res)) }
+  }
+
+  const statePath = '/api/state'
+  const skillPath = '/api/skill?rootId=user-agents&relPath=readable-skill/SKILL.md'
+
+  // No signed browser cookie: the Connection service answers 401 before either
+  // route reads a skill file.
+  const unauthenticatedState = await get(fakeCtx({ connection: fakeConnection({ rejection: 401 }) }), statePath)
+  assert.equal(unauthenticatedState.status, 401)
+  assert.equal(unauthenticatedState.payload.error.code, 'session-required')
+  assert.match(unauthenticatedState.payload.error.message, /authenticated Harness session/)
+
+  const unauthenticatedSkill = await get(fakeCtx({ connection: fakeConnection({ rejection: 401 }) }), skillPath)
+  assert.equal(unauthenticatedSkill.status, 401)
+  assert.equal(unauthenticatedSkill.payload.error.code, 'session-required')
+  assert.equal(unauthenticatedSkill.payload.skill, undefined, 'a refused read must not leak contents')
+
+  // A caller outside the Host/Origin fence: 403 from Connection.
+  const untrusted = await get(fakeCtx({ connection: fakeConnection({ rejection: 403 }) }), skillPath)
+  assert.equal(untrusted.status, 403)
+  assert.equal(untrusted.payload.error.code, 'forbidden')
+  assert.match(untrusted.payload.error.message, /Host\/Origin/)
+
+  // A profile without a web client cannot authenticate, so reads fail closed.
+  const noConnection = await get(fakeCtx({}), statePath)
+  assert.equal(noConnection.status, 503)
+  assert.equal(noConnection.payload.error.code, 'session-unavailable')
+  assert.match(noConnection.payload.error.message, /cannot be checked/)
+
+  // A broken admission is reported, never treated as authenticated.
+  const broken = await get(fakeCtx({ connection: fakeConnection({ rejection: 'throw' }) }), statePath)
+  assert.equal(broken.status, 503)
+  assert.equal(broken.payload.error.code, 'session-unavailable')
+
+  // A signed-in browser reads both routes, and the guard hands Connection the
+  // real request.
+  const connection = fakeConnection()
+  const admittedState = await get(fakeCtx({ connection }), statePath)
+  assert.equal(admittedState.status, 200)
+  assert.equal(admittedState.payload.ok, true)
+  assert.ok(admittedState.payload.skills.some(skill => skill.name === 'readable-skill'))
+  const admittedSkill = await get(fakeCtx({ connection }), skillPath)
+  assert.equal(admittedSkill.status, 200)
+  assert.match(admittedSkill.payload.skill.content, /readable-skill/)
+  assert.equal(connection.admitted().length, 2)
+  assert.equal(connection.admitted()[0]?.headers?.host, '127.0.0.1:49473')
+
+  // The health probe stays open: it answers whether the plugin is mounted and
+  // returns no skill data.
+  const health = await get(fakeCtx({ connection: fakeConnection({ rejection: 401 }) }), '/api/health')
+  assert.equal(health.status, 200)
+  assert.equal(health.payload.ok, true)
+
+  // The transport-free in-process surface has no cookie to check; the HTTP
+  // boundary stays the only place the session is enforced.
+  const { api } = await fixture(base, { ctx: fakeCtx({}) })
+  const inProcess = await api.handle({ method: 'GET', url: `${API_PREFIX}/api/state` })
+  assert.equal(inProcess.status, 200)
 })
 
 test('POST /validate never writes and returns field errors, conflicts, and warnings arrays', async (t) => {
