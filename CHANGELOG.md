@@ -3,6 +3,16 @@
 Entries for releases before 0.2.3 are on the
 [GitHub Releases](https://github.com/Stijnus/dsh-skills-studio/releases) page.
 
+## 0.2.7 — 2026-12-10
+
+### Security
+
+- `GET /health` now requires the same authenticated Harness session as every
+  other route. It answered unauthenticated callers with `writableRoot`,
+  `agentsHome`, `dshHome`, the resolved root paths and the configured library
+  paths; those were the last data the plugin served without a session. The
+  plugin now has no unauthenticated endpoint.
+
 ## 0.2.6 — 2026-12-10
 
 ### Security
