@@ -3,6 +3,19 @@
 Entries for releases before 0.2.3 are on the
 [GitHub Releases](https://github.com/Stijnus/dsh-skills-studio/releases) page.
 
+## 0.2.6 — 2026-12-10
+
+### Security
+
+- `GET /state` and `GET /skill` now require an **authenticated Harness session**,
+  matching the mutation routes since 0.2.4. Both served the full skill inventory
+  (names, descriptions, absolute paths) and the text of any instruction file to
+  a caller that never passed the Host/Origin fence, so a rebound origin could
+  list and dump every installed skill. A refused read gets `401 session-required`,
+  `403 forbidden`, or `503 session-unavailable` before a root is scanned or a
+  file is opened.
+- `/api/health` remains open by design: it returns no skill data.
+
 ## 0.2.5 — 2026-12-07
 
 ### Changed
