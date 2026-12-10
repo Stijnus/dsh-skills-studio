@@ -449,11 +449,15 @@ test('read routes require an authenticated Harness session', async (t) => {
   assert.equal(connection.admitted().length, 2)
   assert.equal(connection.admitted()[0]?.headers?.host, '127.0.0.1:49473')
 
-  // The health probe stays open: it answers whether the plugin is mounted and
-  // returns no skill data.
-  const health = await get(fakeCtx({ connection: fakeConnection({ rejection: 401 }) }), '/api/health')
-  assert.equal(health.status, 200)
-  assert.equal(health.payload.ok, true)
+  // The health probe returns resolved profile paths, so it is gated too.
+  const healthDenied = await get(fakeCtx({ connection: fakeConnection({ rejection: 401 }) }), '/api/health')
+  assert.equal(healthDenied.status, 401)
+  assert.equal(healthDenied.payload.error.code, 'session-required')
+  assert.equal(healthDenied.payload.writableRoot, undefined, 'a refused health read must not leak paths')
+
+  const healthAdmitted = await get(fakeCtx({ connection: fakeConnection() }), '/api/health')
+  assert.equal(healthAdmitted.status, 200)
+  assert.equal(healthAdmitted.payload.ok, true)
 
   // The transport-free in-process surface has no cookie to check; the HTTP
   // boundary stays the only place the session is enforced.

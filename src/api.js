@@ -7,8 +7,9 @@
  * directly in tests. Every route that reads or writes skill data — the GET
  * routes that return the inventory and the instruction file contents included —
  * requires an authenticated Harness session (checked through the Connection
- * service) and refuses to run in a profile that cannot authenticate one. Only
- * `/api/health`, which returns no skill data, stays open. The handler never
+ * service) and refuses to run in a profile that cannot authenticate one.
+ * `/api/health` is included too, because it resolves and returns the profile
+ * paths; the plugin serves no unauthenticated endpoint. The handler never
  * throws: every failure becomes an `{ ok:false, error:{ code, message } }`
  * envelope.
  *
@@ -60,19 +61,20 @@ export const CLIENT_MARKER_HEADER = 'x-dsh-skills-studio'
 export const CLIENT_MARKER_VALUE = '1'
 
 /**
- * Routes that read or change skill data: the mutations, the dry-run the page
- * uses to prepare a write, and the two GET routes that return the inventory
- * (`/state`) and instruction file contents (`/skill`). All of them require an
- * authenticated Harness session. On the mutations the session sits on top of
- * the client marker: the marker only proves the caller could set a custom
- * header, while the Connection service proves a live signed browser (or
- * `/connect`) credential. Reads carry no marker, so the session is their whole
- * fence — without it a rebound origin could list and dump every installed
- * skill. `/api/health` is deliberately absent: it returns no skill data.
+ * Every route this plugin serves. The mutations change skill files; `/state`
+ * and `/skill` return the inventory and instruction file contents; `/health`
+ * returns the resolved profile paths. All of them require an authenticated
+ * Harness session. On the mutations the session sits on top of the client
+ * marker: the marker only proves the caller could set a custom header, while
+ * the Connection service proves a live signed browser (or `/connect`)
+ * credential. Reads carry no marker, so the session is their whole fence —
+ * without it a rebound origin could list and dump every installed skill and map
+ * the user's skill directories.
  */
 const SESSION_REQUIRED_PATHS = new Set([
   `${API_PREFIX}/api/state`,
   `${API_PREFIX}/api/skill`,
+  `${API_PREFIX}/api/health`,
   `${API_PREFIX}/api/validate`,
   `${API_PREFIX}/api/save`,
   `${API_PREFIX}/api/delete`,

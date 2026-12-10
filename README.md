@@ -211,7 +211,7 @@ moved from `/skills-manager/api` (see
 | `POST /save` | create/update (atomic write, optimistic sha, registry visibility probe) |
 | `POST /delete` | remove an entry from a writable root (expected sha required) |
 | `POST /install` | copy a library skill into the writable root (update requires overwrite + expected sha) |
-| `GET /health` | liveness + resolved roots |
+| `GET /health` | liveness + resolved roots (session required) |
 
 Mutating routes (`/validate`, `/save`, `/delete`, `/install`) are guarded twice,
 before the body is read. They require the shipped client's
@@ -231,7 +231,9 @@ Harness user.
 The two GET routes that return skill data (`/state`, `/skill`) require the same
 session. They carry no marker or content type, so the session is their whole
 fence — without it a rebound origin could list every installed skill and dump
-each instruction file. `/health` stays open because it returns no skill data.
+each instruction file. `/health` requires the same session too, because it
+resolves and returns the profile paths. The plugin serves no unauthenticated
+endpoint.
 
 The full request/response contract, conflict rules and write format are in
 [`CONTRACT.md`](CONTRACT.md).
