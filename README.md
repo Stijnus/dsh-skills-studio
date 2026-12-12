@@ -57,7 +57,7 @@ Settings.
 
 ## Install
 
-Requires Harness `>=0.2.1-rc.5 <0.2.2-rc.1 || >=0.2.2-rc.1 <0.2.3-0` and Node
+Requires Harness `>=0.2.1-rc.5 <0.4.0-0` and Node
 `>=22`. The E2E captures come from `0.2.1-rc.5`; the session authentication
 checks ran on `0.2.2-rc.5`. `0.2.3` alphas are deliberately not claimed until
 the plugin has been exercised against one.
