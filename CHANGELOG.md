@@ -3,6 +3,18 @@
 Entries for releases before 0.2.3 are on the
 [GitHub Releases](https://github.com/Stijnus/dsh-skills-studio/releases) page.
 
+## 0.2.8 — 2026-12-13
+
+### Fixed
+
+- The Skills page no longer fails with **Could not load skills** on DSH 0.3.
+  The 0.3 Web server admits every named route and hands the handler the
+  signed-in Peer, replacing the older `Connection.requestRejection()` API the
+  plugin called. That call no longer existed, so every route answered
+  `503 session-unavailable` and the page showed the error instead of the skill
+  list. The handler now accepts the admitted Peer (older hosts keep the
+  Connection check), and an unadmitted request still fails closed.
+
 ## 0.2.7 — 2026-12-10
 
 ### Security

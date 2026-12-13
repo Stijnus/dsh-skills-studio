@@ -6,12 +6,13 @@
  * `index.js`; the paths below are absolute so the handler can also be driven
  * directly in tests. Every route that reads or writes skill data — the GET
  * routes that return the inventory and the instruction file contents included —
- * requires an authenticated Harness session (checked through the Connection
- * service) and refuses to run in a profile that cannot authenticate one.
- * `/api/health` is included too, because it resolves and returns the profile
- * paths; the plugin serves no unauthenticated endpoint. The handler never
- * throws: every failure becomes an `{ ok:false, error:{ code, message } }`
- * envelope.
+ * is served only to an authenticated Harness session: DSH 0.3+ admits the named
+ * route at the carrier and passes the signed-in Peer to the handler, while older
+ * hosts are checked through the Connection service. A profile that cannot
+ * authenticate a request is refused instead of serving skill data. `/api/health`
+ * is included too, because it resolves and returns the profile paths; the plugin
+ * serves no unauthenticated endpoint. The handler never throws: every failure
+ * becomes an `{ ok:false, error:{ code, message } }` envelope.
  *
  * @module dsh-skills-studio/api
  */
@@ -66,10 +67,9 @@ export const CLIENT_MARKER_VALUE = '1'
  * returns the resolved profile paths. All of them require an authenticated
  * Harness session. On the mutations the session sits on top of the client
  * marker: the marker only proves the caller could set a custom header, while
- * the Connection service proves a live signed browser (or `/connect`)
- * credential. Reads carry no marker, so the session is their whole fence —
- * without it a rebound origin could list and dump every installed skill and map
- * the user's skill directories.
+ * admission proves a live signed browser (or `/connect`) credential. Reads carry
+ * no marker, so the session is their whole fence — without it a rebound origin
+ * could list and dump every installed skill and map the user's skill directories.
  */
 const SESSION_REQUIRED_PATHS = new Set([
   `${API_PREFIX}/api/state`,
@@ -188,44 +188,63 @@ export function createApi(options) {
 
   /**
    * Require a live authenticated Harness session for one request that reads or
-   * writes skill data. The Connection service checks its Host/Origin fence and
-   * the signed browser cookie (or an API credential) and answers `401` for an
-   * unauthenticated caller, `403` for an untrusted one. A profile that mounts
-   * no web client cannot authenticate anything, so it refuses the request
-   * instead of silently serving or accepting skill data.
+   * writes skill data.
+   *
+   * DSH 0.3+ authenticates at the carrier: a named Web route defaults to
+   * `auth: 'required'`, the Web server admits the request through Connection,
+   * and the handler receives the admitted `Peer`. A request that reaches this
+   * handler with a Peer has already passed the Host/Origin fence and the signed
+   * browser (or `/connect`) credential, so there is nothing left to check.
+   *
+   * Older hosts do not hand a Peer to route handlers; they expose Connection's
+   * `requestRejection()` instead, which is used below with the same fail-closed
+   * behavior. A host that offers neither cannot authenticate anything, so the
+   * request is refused rather than serving skill data unauthenticated.
    * @param {import('node:http').IncomingMessage} req
    * @param {string} pathname
+   * @param {object} [peer] the admitted Peer the Web server handed to the route
    * @returns {{ status: number, headers: Record<string, string>, payload: object } | undefined}
    */
-  function requireSession(req, pathname) {
+  function requireSession(req, pathname, peer) {
     if (!SESSION_REQUIRED_PATHS.has(pathname)) return undefined
+    // Carrier-admitted request (DSH 0.3+): the session is already verified.
+    if (peer !== undefined) return undefined
     const connection = getConnectionService()
-    if (connection === undefined || typeof connection.requestRejection !== 'function') {
+    if (connection === undefined) {
       return failure(
         503,
         'session-unavailable',
         'This host profile mounts no Harness web client, so an authenticated session cannot be checked; skill data is disabled here.',
       )
     }
-    /** @type {401 | 403 | undefined} */
-    let rejection
-    try {
-      rejection = connection.requestRejection(req)
-    } catch (error) {
-      return failure(503, 'session-unavailable', `The Harness session could not be checked: ${errorMessage(error)}`)
-    }
-    if (rejection === undefined) return undefined
-    if (rejection === 401) {
+    if (typeof connection.requestRejection === 'function') {
+      /** @type {401 | 403 | undefined} */
+      let rejection
+      try {
+        rejection = connection.requestRejection(req)
+      } catch (error) {
+        return failure(503, 'session-unavailable', `The Harness session could not be checked: ${errorMessage(error)}`)
+      }
+      if (rejection === undefined) return undefined
+      if (rejection === 401) {
+        return failure(
+          401,
+          'session-required',
+          'Skill data requires an authenticated Harness session. Reload the Harness window so it re-authenticates, then try again.',
+        )
+      }
       return failure(
-        401,
-        'session-required',
-        'Skill data requires an authenticated Harness session. Reload the Harness window so it re-authenticates, then try again.',
+        403,
+        'forbidden',
+        'Request rejected: it did not pass the Harness Host/Origin trust check.',
       )
     }
+    // A 0.3+ Host reaches a `required` route only after admission, so a missing
+    // Peer means this request bypassed the carrier fence. Never serve it.
     return failure(
-      403,
-      'forbidden',
-      'Request rejected: it did not pass the Harness Host/Origin trust check.',
+      401,
+      'session-required',
+      'Skill data requires an authenticated Harness session. Reload the Harness window so it re-authenticates, then try again.',
     )
   }
 
@@ -984,9 +1003,10 @@ export function createApi(options) {
    * Node HTTP handler. Owns the full response lifecycle and never rejects.
    * @param {import('node:http').IncomingMessage} req
    * @param {import('node:http').ServerResponse} res
+   * @param {object} [peer] the Peer the Web server admitted for this route
    * @returns {Promise<void>}
    */
-  async function handler(req, res) {
+  async function handler(req, res, peer) {
     let result
     try {
       const method = String(req.method ?? 'GET').toUpperCase()
@@ -1008,10 +1028,11 @@ export function createApi(options) {
         } else if (method === 'POST') {
           // Transport-level guards: reject a cross-site or unauthenticated
           // mutation before reading (or buffering) its body. Authorization
-          // (session + trust) comes from the Connection service; `handle()`
-          // stays transport-agnostic.
+          // (session + trust) comes from the carrier's admission on DSH 0.3+
+          // or the Connection service on older hosts; `handle()` stays
+          // transport-agnostic.
           const denied = validateMutationRequest(req)
-            ?? requireSession(req, url.pathname)
+            ?? requireSession(req, url.pathname, peer)
           if (denied !== undefined) {
             result = denied
           } else {
@@ -1026,7 +1047,7 @@ export function createApi(options) {
           // Reads carry no client marker, so the session is their whole fence:
           // an unauthenticated or rebound caller must not reach the inventory
           // or the instruction file contents.
-          const denied = requireSession(req, url.pathname)
+          const denied = requireSession(req, url.pathname, peer)
           result = denied === undefined
             ? await handle({ method, url: url.pathname + url.search })
             : denied
@@ -1067,10 +1088,10 @@ function headerValue(req, name) {
 /**
  * Transport guard for mutating routes: require the plugin's client marker and
  * a JSON content type, and reject an Origin that does not match the request
- * Host. Together with the authenticated-session check in `requireSession`, this
- * keeps a cross-site page from driving the API; the marker alone only proves a
- * caller could set a custom header, which is why the Connection service — not
- * this guard — is the load-bearing identity check.
+ * Host. Together with the session admission in `requireSession`, this keeps a
+ * cross-site page from driving the API; the marker alone only proves a caller
+ * could set a custom header, which is why carrier admission (DSH 0.3+) or the
+ * Connection service — not this guard — is the load-bearing identity check.
  * @param {import('node:http').IncomingMessage} req
  * @returns {{ status: number, headers: Record<string, string>, payload: object } | undefined}
  */

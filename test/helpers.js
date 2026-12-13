@@ -187,19 +187,24 @@ export function fakeCtx(services = {}, extra = {}) {
  * Fake `ctx.connection` admission. `rejection` is what the Host would answer
  * for this caller: `401` when unauthenticated, `403` when untrusted, or
  * `undefined` for a live signed session. `'throw'` models a broken auth state.
- * @param {{ rejection?: 401 | 403 | 'throw' }} [input]
+ * `legacy: false` models DSH 0.3+, where Connection no longer exposes
+ * `requestRejection()` and the carrier hands the Web route an admitted Peer.
+ * @param {{ rejection?: 401 | 403 | 'throw', legacy?: boolean }} [input]
  */
-export function fakeConnection({ rejection } = {}) {
+export function fakeConnection({ rejection, legacy = true } = {}) {
   /** @type {{ headers?: unknown }[]} */
   const admitted = []
-  return {
+  const connection = {
     admitted: () => admitted,
-    requestRejection(request) {
+  }
+  if (legacy) {
+    /** @type {Record<string, unknown>} */ (connection).requestRejection = /** @param {{ headers?: unknown }} request */ (request) => {
       admitted.push(request)
       if (rejection === 'throw') throw new Error('browser auth exploded')
       return rejection
-    },
+    }
   }
+  return connection
 }
 
 /**

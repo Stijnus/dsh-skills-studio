@@ -58,8 +58,9 @@ api-dev's. The Lead owns the manifest files and integration.
 - Client services: `ctx.get('slots')` (required-ish), `ctx.get('locale')` (optional),
   `ctx.get('sessions')` (optional). Reading a service not listed in `inject` throws, so use
   `ctx.get()` for everything optional and never `ctx.locale` directly.
-- Host web routes: `ctx.webServer.register({ kind: 'prefix', path: '/skills-studio', handler(req, res) })`
-  inside `ctx.effect(() => …)`.
+- Host web routes: `ctx.webServer.register({ kind: 'prefix', path: '/skills-studio', handler(req, res, peer) })`
+  inside `ctx.effect(() => …)`. The named route defaults to `auth: 'required'`
+  on DSH 0.3+, so the handler only runs for an admitted Peer.
 - Host plugin entry: named `export const name`, `export const inject = ['webServer']`,
   `export function apply(ctx, config = {})`. Read optional services with `ctx.get('skills')`.
 - The shipped filesystem skill provider roots/ranks: project `.dsh/skills` (100),
@@ -122,12 +123,14 @@ Mutating requests (`/validate`, `/save`, `/delete`, `/install`) are guarded befo
 the body is read. The transport guard requires `x-dsh-skills-studio: 1` and
 `content-type: application/json`, and an `Origin` header, when present, must match
 the request `Host` (`403 forbidden` or `415 unsupported-media-type`). The same
-requests must also carry an authenticated Harness session: the host asks the web
-client's Connection service (`ctx.connection.requestRejection`) to check its
-Host/Origin fence and the signed browser cookie (or `/connect` API credential).
-Failures are `401 session-required`, `403 forbidden` (untrusted request), or
-`503 session-unavailable` when the profile mounts no web client and therefore
-cannot authenticate anything. The two GET routes that return skill data
+requests must also carry an authenticated Harness session: the web server admits
+the named route; on DSH 0.3+ admission yields the Peer the handler receives, and
+on older hosts the plugin checks the web client's Connection service
+(`ctx.connection.requestRejection`) for the Host/Origin fence and the signed
+browser cookie (or `/connect` API credential). Failures are `401 session-required`,
+`403 forbidden` (untrusted request), or `503 session-unavailable` when the profile
+can authenticate neither and therefore cannot admit the request. The two GET
+routes that return skill data
 (`/state`, `/skill`) require the same session; they carry no marker or content
 type, so the session is their whole fence. `/api/health` requires the same
 session too, because it resolves and returns the profile paths. The guards

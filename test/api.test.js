@@ -466,6 +466,67 @@ test('read routes require an authenticated Harness session', async (t) => {
   assert.equal(inProcess.status, 200)
 })
 
+test('DSH 0.3 carrier admission authorizes routes without the legacy Connection check', async (t) => {
+  const base = await tempWorkspace(t)
+  await writeBundleSkill(join(base, 'agents', 'skills'), 'carrier-skill', {
+    description: 'Admitted by the carrier.',
+  })
+
+  // 0.3 hosts hand the Web route a Peer and no longer publish
+  // `requestRejection()`; the route must work without the legacy call.
+  const connection = fakeConnection({ legacy: false })
+  const { api } = await fixture(base, { ctx: fakeCtx({ connection }) })
+  const peer = { id: 'peer-1', principal: { kind: 'owner' } }
+
+  const stateRes = fakeResponse()
+  await api.handler(
+    fakeRequest({
+      method: 'GET',
+      url: `${API_PREFIX}/api/state`,
+      headers: { host: '127.0.0.1:49473', origin: 'http://127.0.0.1:49473' },
+    }),
+    stateRes,
+    peer,
+  )
+  assert.equal(captured(stateRes).statusCode, 200)
+  const state = jsonBody(captured(stateRes))
+  assert.equal(state.ok, true)
+  assert.ok(state.skills.some(skill => skill.name === 'carrier-skill'))
+
+  const validateRes = fakeResponse()
+  await api.handler(
+    fakeRequest({
+      method: 'POST',
+      url: `${API_PREFIX}/api/validate`,
+      headers: mutationHeaders(),
+      body: {
+        action: 'create',
+        rootId: 'user-agents',
+        name: 'carrier-save',
+        description: 'Admitted by the carrier.',
+        body: 'text',
+      },
+    }),
+    validateRes,
+    peer,
+  )
+  assert.equal(captured(validateRes).statusCode, 200)
+  assert.equal(jsonBody(captured(validateRes)).ok, true)
+  assert.equal(connection.admitted().length, 0, 'the carrier already admitted the request')
+})
+
+test('a required route reached without a Peer on a 0.3 host fails closed', async (t) => {
+  const base = await tempWorkspace(t)
+  const { api } = await fixture(base, {
+    ctx: fakeCtx({ connection: fakeConnection({ legacy: false }) }),
+  })
+
+  const res = fakeResponse()
+  await api.handler(fakeRequest({ method: 'GET', url: `${API_PREFIX}/api/state` }), res)
+  assert.equal(captured(res).statusCode, 401)
+  assert.equal(jsonBody(captured(res)).error.code, 'session-required')
+})
+
 test('POST /validate never writes and returns field errors, conflicts, and warnings arrays', async (t) => {
   const base = await tempWorkspace(t)
   const { api } = await fixture(base)

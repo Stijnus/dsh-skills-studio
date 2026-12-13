@@ -4,10 +4,12 @@
  * Registers one `webServer` prefix route (`/skills-studio`) that backs the
  * Skills settings page: scan the local skill roots, validate drafts, write
  * `SKILL.md` files atomically under the configured writable root, and report
- * whether the live registry now serves the skill. Every write route requires an
- * authenticated Harness session, checked through the optional `connection`
- * service (`ctx.get('connection')`); a profile that mounts no web client refuses
- * mutations instead of accepting them unauthenticated.
+ * whether the live registry now serves the skill. Every route is served only to
+ * an authenticated Harness session: DSH 0.3+ admits the named route at the
+ * carrier and hands the handler the signed-in Peer, while older hosts are checked
+ * through the optional `connection` service (`ctx.get('connection')`). A profile
+ * that can authenticate neither refuses the request instead of serving skill
+ * data unauthenticated.
  *
  * `ctx.skills` is optional and read defensively through `ctx.get('skills')` at
  * request time, so the plugin also works in profiles without a skill registry

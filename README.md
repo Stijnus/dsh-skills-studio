@@ -206,12 +206,15 @@ unauthenticated endpoint.
 Mutating routes are guarded before the body is read: they require the shipped
 client's `x-dsh-skills-studio: 1` header and `content-type: application/json`,
 and reject a cross-host `Origin` (`403`; `415` for a non-JSON type). They also
-require an **authenticated Harness session** through the web client's
+require an **authenticated Harness session**. On DSH 0.3+ the web server admits
+the named route at the carrier and hands the handler the signed-in Peer, so the
+plugin checks nothing further. On older hosts the plugin asks the web client's
 Connection service (`ctx.connection.requestRejection`), which verifies the
 signed browser cookie or `/connect` credential. A missing or expired credential
 answers `401 session-required`; a failed trust fence answers `403`; a profile
-with no web client answers `503 session-unavailable` instead of accepting the
-write. `/state`, `/skill` (0.2.6) and `/health` (0.2.7) require the same session.
+that can authenticate neither answers `503 session-unavailable` instead of
+accepting the write. `/state`, `/skill` (0.2.6) and `/health` (0.2.7) require the
+same session.
 
 The full request/response contract, conflict rules and write format are in
 [`CONTRACT.md`](CONTRACT.md).
@@ -265,8 +268,9 @@ being flat files, the aliases need their own library entry.
   the desktop composition it returns `checked: false` and the UI says the
   session catalog cannot be verified from here; the provider's watcher still
   surfaces the change on the agent's next step.
-- The HTTP surface requires an authenticated Harness session. A profile that
-  mounts no web client refuses writes with `503 session-unavailable`.
+- The HTTP surface requires an authenticated Harness session. DSH 0.3+ enforces
+  it at the carrier; older hosts check Connection, and a profile that can do
+  neither refuses the request with `503 session-unavailable`.
 
 ## Troubleshooting
 
@@ -274,7 +278,7 @@ being flat files, the aliases need their own library entry.
 |---|---|---|
 | `patch: entry "skills-manager" not found` | Profile patch still targets the 0.1.x row id | Rename the row to `skills-studio` and keep its `config` block |
 | `401 session-required` | Expired or missing Harness session cookie | Reload the page and sign in again; the plugin never accepts unauthenticated writes |
-| `503 session-unavailable` | The profile mounts no web client to authenticate against | Install the plugin in a profile with the web client, or use the desktop app |
+| `503 session-unavailable` | The profile can authenticate neither at the carrier nor through Connection | Install the plugin in a profile with the web client, or use the desktop app |
 | `409` with a duplicate-name or alias-collision conflict | The same skill name would shadow another root | Pick a unique name, or tick **force save** only to accept shadowing; field errors can never be forced |
 | `409 stale` on save or delete | The file changed after the editor read it | Refresh, reopen the entry, and apply your edit to the current text |
 | Discover shows **Install** for a linked checkout | The profile manifest does not declare the package | Run `dsh plugin --profile desktop add link:<directory>` |
