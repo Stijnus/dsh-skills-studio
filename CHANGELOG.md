@@ -3,6 +3,13 @@
 Entries for releases before 0.2.3 are on the
 [GitHub Releases](https://github.com/Stijnus/dsh-skills-studio/releases) page.
 
+## 0.2.9 — 2026-12-29
+
+### Changed
+
+- Support DeepSeek Harness 0.4.0-rc.1: `engines.dsh` now accepts
+  `>=0.4.0-rc.1 <0.5.0-0`; the plugin loads on 0.4.0-rc.1.
+
 ## 0.2.8 — 2026-12-13
 
 ### Fixed

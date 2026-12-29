@@ -1,6 +1,6 @@
 {
   "name": "dsh-skills-studio",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "type": "module",
   "description": "Skills settings for DeepSeek Harness: install, add, edit, and validate agent skills on disk, see what the registry actually serves to agents, and block conflicting saves.",
   "main": "index.js",
@@ -36,7 +36,7 @@
       ]
     },
     "compatibility": {
-      "dsh": ">=0.2.1-rc.5 <0.4.0-0"
+      "dsh": ">=0.4.0-rc.1 <0.5.0-0"
     },
     "catalog": {
       "summary": {
@@ -58,7 +58,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.1-rc.5 <0.4.0-0"
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0"
   },
   "license": "MIT",
   "author": "Stijnus",
