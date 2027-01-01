@@ -135,16 +135,6 @@ export async function resolveRoots(config, cwd) {
       },
     )
   }
-  config.customSkillDirs.forEach((dir, index) => {
-    candidates.push({
-      id: `custom-${index + 1}`,
-      label: basename(dir) || dir,
-      path: dir,
-      scope: 'custom',
-      rank: ROOT_RANKS.custom,
-      writable: false,
-    })
-  })
   if (config.includeUserDshRoot) {
     candidates.push({
       id: 'user-dsh',
@@ -187,6 +177,17 @@ export async function resolveRoots(config, cwd) {
       },
     )
   }
+
+  config.customSkillDirs.forEach((dir, index) => {
+    candidates.push({
+      id: `custom-${index + 1}`,
+      label: basename(dir) || dir,
+      path: dir,
+      scope: 'custom',
+      rank: ROOT_RANKS.custom,
+      writable: false,
+    })
+  })
 
   // One directory must not appear twice: a custom root that happens to be the
   // writable root is represented by the managed/user-agents row instead.

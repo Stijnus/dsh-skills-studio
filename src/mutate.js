@@ -4,20 +4,25 @@
  *
  * Every write funnels through here. The contract is: only the configured
  * writable root, never through a symlink, never outside the root lexically or
- * physically, and content lands via a same-directory temp file + rename so a
- * crash leaves either the old or the new file. All functions throw a
- * `MutationError` with a stable `code` that the HTTP layer maps to a status.
+ * physically. File writes land via a same-directory temp file + rename so a
+ * crash leaves either the old or the new file. Replacing a bundle stages the
+ * complete new directory and swaps it in with two renames (old -> hidden
+ * backup, temp -> target); a crash between those renames can leave the
+ * canonical path missing until the hidden backup is restored, and a concurrent
+ * reader can observe that window. All functions throw a `MutationError` with a
+ * stable `code` that the HTTP layer maps to a status.
  *
  * @module dsh-skills-studio/mutate
  */
 
 import { randomBytes } from 'node:crypto'
-import { chmod, lstat, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 
 import { serializeSkillFile } from './frontmatter.js'
+import { recoverInterruptedSwaps } from './recovery.js'
 import { isSafeRelPath, resolveInside } from './roots.js'
-import { sha256 } from './scan.js'
+import { hashInstructionFile } from './scan.js'
 
 /** Raised when a mutation is refused or fails. `code` is a stable API error code. */
 export class MutationError extends Error {
@@ -162,6 +167,7 @@ async function ensureRootDir(root) {
   if (info === undefined || !info.isDirectory()) {
     throw new MutationError('invalid-path', `Writable root is not a directory: ${root.path}`)
   }
+  await recoverInterruptedSwaps(root.path)
 }
 
 /**
@@ -222,6 +228,35 @@ export async function atomicWriteFile(targetPath, content) {
 }
 
 /**
+ * Create one file without ever replacing an existing target: write a temp
+ * sibling with `wx`, hard-link it into place (link fails EEXIST instead of
+ * clobbering), then remove the temp. The target and temp stay in one directory
+ * so linking cannot cross filesystems.
+ * @param {string} targetPath
+ * @param {string|Buffer} content
+ * @returns {Promise<void>}
+ */
+export async function atomicCreateFile(targetPath, content) {
+  const tempPath = `${targetPath}.tmp-${randomBytes(6).toString('hex')}`
+  try {
+    await writeFile(tempPath, content, { mode: 0o644, flag: 'wx' })
+    await chmod(tempPath, 0o644)
+    try {
+      await link(tempPath, targetPath)
+    } catch (error) {
+      if (/** @type {{ code?: string }} */ (error)?.code === 'EEXIST') {
+        throw new MutationError('target-exists', 'A skill already exists at this path; edit it instead.')
+      }
+      throw wrapFsError(error, `create ${basename(targetPath)}`)
+    }
+  } catch (error) {
+    throw error instanceof MutationError ? error : wrapFsError(error, `write ${basename(targetPath)}`)
+  } finally {
+    await unlink(tempPath).catch(() => {})
+  }
+}
+
+/**
  * Split a safe relative instruction path into its directory segments and file.
  * @param {string} relPath
  * @returns {{ segments: string[], fileName: string }}
@@ -258,7 +293,7 @@ export async function createSkill({ root, relPath, markdown }) {
     }
     await ensureDirectoryChain(root.path, segments)
   }
-  await atomicWriteFile(targetPath, markdown)
+  await atomicCreateFile(targetPath, markdown)
   return { path: targetPath, relPath }
 }
 
@@ -281,17 +316,17 @@ export async function updateSkill({ root, relPath, markdown, expectedSha256 }) {
   if (typeof expectedSha256 !== 'string' || expectedSha256 === '') {
     throw new MutationError('stale', 'expectedSha256 is required to update a skill.')
   }
-  let current
+  let currentSha
   try {
-    current = await readFile(targetPath)
+    currentSha = await hashInstructionFile(targetPath)
   } catch (error) {
     if (isAbsent(error)) throw new MutationError('not-found', 'This skill no longer exists on disk.')
     throw wrapFsError(error, 'read target')
   }
-  if (sha256(current) !== expectedSha256) {
+  if (currentSha !== expectedSha256) {
     throw new MutationError('stale', 'The file changed on disk since it was loaded; reload the skill and try again.', {
       expected: expectedSha256,
-      actual: sha256(current),
+      actual: currentSha,
     })
   }
   await ensureDirectoryChain(root.path, segments)
@@ -348,6 +383,7 @@ export async function deleteSkill({ root, relPath, expectedSha256 }) {
   const { segments, fileName } = splitRelPath(relPath)
   await ensureRootDir(root)
   const targetPath = resolveInside(root.path, relPath)
+  await assertContainedPath(root.path, dirname(targetPath))
   const info = await lstatExisting(targetPath, 'stat target')
   if (info === undefined || !info.isFile()) {
     throw new MutationError('not-found', 'This skill no longer exists on disk.')
@@ -355,17 +391,17 @@ export async function deleteSkill({ root, relPath, expectedSha256 }) {
   if (typeof expectedSha256 !== 'string' || expectedSha256 === '') {
     throw new MutationError('stale', 'expectedSha256 is required to delete a skill.')
   }
-  let current
+  let currentSha
   try {
-    current = await readFile(targetPath)
+    currentSha = await hashInstructionFile(targetPath)
   } catch (error) {
     if (isAbsent(error)) throw new MutationError('not-found', 'This skill no longer exists on disk.')
     throw wrapFsError(error, 'read target')
   }
-  if (sha256(current) !== expectedSha256) {
+  if (currentSha !== expectedSha256) {
     throw new MutationError('stale', 'The file changed on disk since it was loaded; reload the skill and try again.', {
       expected: expectedSha256,
-      actual: sha256(current),
+      actual: currentSha,
     })
   }
   const isBundle = segments.length === 1 && fileName === 'SKILL.md'
@@ -474,6 +510,176 @@ async function copyBundleLevel(sourceDir, destinationDir, rootPath, depth, budge
 }
 
 /**
+ * Derive the filesystem entry name for an installed scan entry. Scan entries
+ * normally carry `entryName`; older/synthetic entries fall back to `relPath`.
+ * @param {{ relPath: string, kind: 'bundle'|'flat', entryName?: string }} installed
+ * @returns {string}
+ */
+function installedEntryName(installed) {
+  if (typeof installed.entryName === 'string' && installed.entryName !== '') return installed.entryName
+  if (installed.kind === 'bundle') {
+    const slash = installed.relPath.indexOf('/')
+    return slash > 0 ? installed.relPath.slice(0, slash) : basename(installed.relPath)
+  }
+  return basename(installed.relPath, '.md')
+}
+
+/**
+ * Build one fresh bundle directory in a hidden sibling temp path under the
+ * destination's parent. Returns the temp directory; the caller renames it into
+ * place or removes it on failure.
+ * @param {string} targetDir final bundle directory
+ * @param {BundleSource} source validated library entry
+ * @param {string} rootPath writable root
+ * @returns {Promise<string>} temp directory path
+ */
+async function writeTempBundle(targetDir, source, rootPath) {
+  const tempDir = join(dirname(targetDir), `.${basename(targetDir)}.tmp-${randomBytes(6).toString('hex')}`)
+  try {
+    try {
+      await mkdir(tempDir)
+    } catch (error) {
+      throw wrapFsError(error, 'create temporary bundle directory')
+    }
+    if (source.bundleDir !== undefined) await copyBundleResources(source.bundleDir, tempDir, rootPath)
+    try {
+      await writeFile(join(tempDir, 'SKILL.md'), source.content, { mode: 0o644, flag: 'wx' })
+      await chmod(join(tempDir, 'SKILL.md'), 0o644)
+    } catch (error) {
+      throw wrapFsError(error, 'write temporary SKILL.md')
+    }
+  } catch (error) {
+    await rm(tempDir, { recursive: true, force: true }).catch(() => {})
+    throw error
+  }
+  return tempDir
+}
+
+/**
+ * Write instruction-file bytes to a hidden temp sibling of `targetPath`.
+ * @param {string} targetPath final instruction-file path
+ * @param {Buffer} content validated instruction-file bytes
+ * @returns {Promise<string>} temp file path
+ */
+async function writeTempFileBeside(targetPath, content) {
+  const tempPath = `${targetPath}.tmp-${randomBytes(6).toString('hex')}`
+  try {
+    await writeFile(tempPath, content, { mode: 0o644, flag: 'wx' })
+    await chmod(tempPath, 0o644)
+  } catch (error) {
+    await unlink(tempPath).catch(() => {})
+    throw wrapFsError(error, `write ${basename(targetPath)}`)
+  }
+  return tempPath
+}
+
+/**
+ * Move the installed entry aside, move the prepared temp entry into its place,
+ * and remove the old entry. Restores the old entry when the second rename fails.
+ * A process crash between the two renames leaves only the hidden old backup
+ * (the canonical path is then missing); serialized mutations avoid this within
+ * one process, but external readers can still observe the swap window.
+ * @param {{ oldPath: string, newPath: string, tempPath: string }} input
+ * @returns {Promise<void>}
+ */
+async function swapInstalledPath({ oldPath, newPath, tempPath }) {
+  const backupPath = join(dirname(oldPath), `.${basename(oldPath)}.old-${randomBytes(6).toString('hex')}`)
+  try {
+    await rename(oldPath, backupPath)
+  } catch (error) {
+    throw wrapFsError(error, 'replace installed skill')
+  }
+  try {
+    await rename(tempPath, newPath)
+  } catch (error) {
+    await rename(backupPath, oldPath).catch(() => {})
+    throw wrapFsError(error, 'replace installed skill')
+  }
+  await rm(backupPath, { recursive: true, force: true }).catch(() => {})
+}
+
+/**
+ * Replace an installed copy with a library entry. Same-kind bundle updates
+ * rebuild the whole directory (resources included, so removed library files do
+ * not linger); a library entry that changed between flat and bundle moves to
+ * the new shape instead of silently keeping its old kind.
+ * @param {{ root: import('./roots.js').SkillRoot, source: BundleSource, installed: import('./scan.js').SkillEntry }} input
+ * @returns {Promise<{ relPath: string, kind: 'bundle'|'flat', path: string }>}
+ */
+async function replaceInstalledSkill({ root, source, installed, expectedSha256 }) {
+  const oldTargetPath = resolveInside(root.path, installed.relPath)
+  const oldIsBundle = installed.kind === 'bundle'
+  const oldPath = oldIsBundle ? dirname(oldTargetPath) : oldTargetPath
+  const oldSegments = splitRelPath(installed.relPath).segments
+  if (oldSegments.length > 0) await ensureDirectoryChain(root.path, oldSegments)
+  const oldInfo = await lstatExisting(oldPath, 'stat installed skill')
+  if (oldInfo === undefined) throw new MutationError('not-found', 'The installed copy no longer exists on disk.')
+  if (oldIsBundle) {
+    if (!oldInfo.isDirectory()) throw new MutationError('invalid-path', 'Installed bundle directory is missing.')
+    await assertSafeBundleTree(oldPath)
+  } else if (!oldInfo.isFile()) {
+    throw new MutationError('not-found', 'Installed skill target is not a regular file.')
+  }
+
+  const instructionInfo = await lstatExisting(oldTargetPath, 'stat installed instruction file')
+  if (instructionInfo === undefined || !instructionInfo.isFile()) {
+    throw new MutationError('not-found', 'The installed instruction file no longer exists on disk.')
+  }
+  let currentSha
+  try {
+    currentSha = await hashInstructionFile(oldTargetPath)
+  } catch (error) {
+    if (isAbsent(error)) throw new MutationError('not-found', 'The installed instruction file no longer exists on disk.')
+    throw wrapFsError(error, 'read installed instruction file')
+  }
+  if (typeof expectedSha256 !== 'string' || expectedSha256 === '' || currentSha !== expectedSha256) {
+    throw new MutationError('stale', 'The installed copy changed on disk since it was read; refresh and try again.', {
+      expected: expectedSha256,
+      actual: currentSha,
+    })
+  }
+
+  const sameKind = installed.kind === source.kind
+  const entryName = sameKind ? '' : installedEntryName(installed)
+  const newRelPath = sameKind
+    ? installed.relPath
+    : source.kind === 'bundle' ? `${entryName}/SKILL.md` : `${entryName}.md`
+  const newTargetPath = resolveInside(root.path, newRelPath)
+  const newIsBundle = source.kind === 'bundle'
+  const newPath = newIsBundle ? dirname(newTargetPath) : newTargetPath
+
+  if (!sameKind && newPath !== oldPath) {
+    const occupied = await lstatExisting(newPath, 'stat converted skill path')
+    if (occupied !== undefined) {
+      throw new MutationError('target-exists', 'A file or directory already occupies the converted skill path.')
+    }
+  }
+
+  if (!newIsBundle) {
+    if (sameKind) {
+      await atomicWriteFile(newTargetPath, source.content)
+      return { relPath: newRelPath, kind: 'flat', path: newTargetPath }
+    }
+    const tempFile = await writeTempFileBeside(newTargetPath, source.content)
+    try {
+      await swapInstalledPath({ oldPath, newPath, tempPath: tempFile })
+    } catch (error) {
+      await unlink(tempFile).catch(() => {})
+      throw error
+    }
+    return { relPath: newRelPath, kind: 'flat', path: newTargetPath }
+  }
+
+  const tempDir = await writeTempBundle(newPath, source, root.path)
+  try {
+    await swapInstalledPath({ oldPath, newPath, tempPath: tempDir })
+  } catch (error) {
+    await rm(tempDir, { recursive: true, force: true }).catch(() => {})
+    throw error
+  }
+  return { relPath: newRelPath, kind: 'bundle', path: newTargetPath }
+}
+/**
  * Install (or update) one library skill into the writable root.
  *
  * Status decisions (already installed / needs overwrite / stale) are made by
@@ -500,25 +706,7 @@ export async function installSkill({ root, source, installed, overwrite = false,
     if (expectedSha256 !== installed.sha256) {
       throw new MutationError('stale', 'The installed copy changed on disk since it was read; refresh and try again.')
     }
-    const relPath = installed.relPath
-    const { segments } = splitRelPath(relPath)
-    await ensureDirectoryChain(root.path, segments)
-    const targetPath = resolveInside(root.path, relPath)
-    if (installed.kind === 'bundle') {
-      const targetDir = dirname(targetPath)
-      const info = await lstatExisting(targetDir, 'stat bundle directory')
-      if (info === undefined || !info.isDirectory()) {
-        throw new MutationError('invalid-path', 'Installed bundle directory is missing.')
-      }
-      if (source.kind === 'bundle' && source.bundleDir !== undefined) {
-        await copyBundleResources(source.bundleDir, targetDir, root.path)
-      }
-      await atomicWriteFile(targetPath, source.content)
-    } else {
-      // A flat install cannot carry bundle resources; the instruction file is the skill.
-      await atomicWriteFile(targetPath, source.content)
-    }
-    return { relPath, kind: installed.kind, path: targetPath }
+    return replaceInstalledSkill({ root, source, installed, expectedSha256 })
   }
 
   if (source.kind === 'bundle') {
@@ -559,6 +747,6 @@ export async function installSkill({ root, source, installed, overwrite = false,
   if (await lstatExisting(targetPath, 'stat target') !== undefined) {
     throw new MutationError('target-exists', 'A skill file already occupies this name.')
   }
-  await atomicWriteFile(targetPath, source.content)
+  await atomicCreateFile(targetPath, source.content)
   return { relPath, kind: 'flat', path: targetPath }
 }

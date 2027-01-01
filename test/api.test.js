@@ -1272,3 +1272,163 @@ test('GET /health reports resolved roots and configured libraries', async (t) =>
   assert.ok(response.payload.roots.some(root => root.id === 'user-agents'))
   assert.deepEqual(response.payload.libraries, [{ id: 'pack', label: 'Pack', path: libraryPath }])
 })
+
+test('carrier-admitted non-owner and aborted Peers are refused', async (t) => {
+  const base = await tempWorkspace(t)
+  await writeBundleSkill(join(base, 'agents', 'skills'), 'gate-skill', { description: 'Gate.' })
+  const { api } = await fixture(base, { ctx: fakeCtx({ connection: fakeConnection({ legacy: false }) }) })
+  const guestRes = fakeResponse()
+  await api.handler(
+    fakeRequest({ method: 'GET', url: `${API_PREFIX}/api/state` }),
+    guestRes,
+    { id: 'peer-guest', principal: { kind: 'guest' } },
+  )
+  assert.equal(captured(guestRes).statusCode, 403)
+  assert.equal(jsonBody(captured(guestRes)).error.code, 'forbidden')
+  const controller = new AbortController()
+  controller.abort()
+  const abortedRes = fakeResponse()
+  await api.handler(
+    fakeRequest({ method: 'GET', url: `${API_PREFIX}/api/state` }),
+    abortedRes,
+    { id: 'peer-owner', principal: { kind: 'owner' }, signal: controller.signal },
+  )
+  assert.equal(captured(abortedRes).statusCode, 401)
+  assert.equal(jsonBody(captured(abortedRes)).error.code, 'session-required')
+})
+
+test('install conflicts with an invalid local alias entry', async (t) => {
+  const base = await tempWorkspace(t)
+  const libraryPath = join(base, 'pack')
+  await writeBundleSkill(libraryPath, 'alias-skill', { description: 'Library copy.' })
+  const writable = join(base, 'agents', 'skills')
+  await mkdir(writable, { recursive: true })
+  await writeFile(join(writable, 'alias-skill.md'), '---\nname: alias-skill\n---\n')
+  const { api } = await fixture(base, {
+    config: { libraries: [{ id: 'pack', path: libraryPath }] },
+  })
+  const blocked = await api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/install`,
+    body: { libraryId: 'pack', relPath: 'alias-skill/SKILL.md' },
+  })
+  assert.equal(blocked.status, 409)
+  assert.equal(blocked.payload.error.code, 'alias-collision')
+  await assert.rejects(() => stat(join(writable, 'alias-skill')), error => error.code === 'ENOENT')
+})
+
+test('concurrent save and install for the same name cannot both succeed', async (t) => {
+  const base = await tempWorkspace(t)
+  const libraryPath = join(base, 'pack')
+  await writeBundleSkill(libraryPath, 'race-skill', { description: 'Library race.' })
+  const { api } = await fixture(base, {
+    config: { libraries: [{ id: 'pack', path: libraryPath }] },
+  })
+  const install = api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/install`,
+    body: { libraryId: 'pack', relPath: 'race-skill/SKILL.md' },
+  })
+  const save = api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/save`,
+    body: {
+      action: 'create',
+      rootId: 'user-agents',
+      kind: 'flat',
+      name: 'race-skill',
+      description: 'Saved race copy.',
+      body: 'text',
+    },
+  })
+  const [installed, saved] = await Promise.all([install, save])
+  assert.deepEqual([installed.status, saved.status].sort((a, b) => a - b), [200, 409])
+  const state = await api.handle({ method: 'GET', url: `${API_PREFIX}/api/state` })
+  assert.equal(state.payload.skills.filter(skill => skill.name === 'race-skill').length, 1)
+  assert.equal(state.payload.conflicts.some(conflict => conflict.code === 'alias-collision'), false)
+})
+
+test('install state and update follow resource-only changes', async (t) => {
+  const base = await tempWorkspace(t)
+  const libraryPath = join(base, 'pack')
+  await writeBundleSkill(libraryPath, 'resource-lib', { description: 'Resource library copy.', body: '# same\n' })
+  await mkdir(join(libraryPath, 'resource-lib', 'references'), { recursive: true })
+  await writeFile(join(libraryPath, 'resource-lib', 'references', 'doc.md'), 'v1')
+  const { api, writable } = await fixture(base, {
+    config: { libraries: [{ id: 'pack', path: libraryPath }] },
+  })
+  const first = await api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/install`,
+    body: { libraryId: 'pack', relPath: 'resource-lib/SKILL.md' },
+  })
+  assert.equal(first.status, 200)
+  let state = await api.handle({ method: 'GET', url: `${API_PREFIX}/api/state` })
+  let row = state.payload.libraries[0].skills[0]
+  assert.equal(row.status, 'installed')
+  await writeFile(join(libraryPath, 'resource-lib', 'references', 'doc.md'), 'v2')
+  state = await api.handle({ method: 'GET', url: `${API_PREFIX}/api/state` })
+  row = state.payload.libraries[0].skills[0]
+  assert.equal(row.status, 'update')
+  const updated = await api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/install`,
+    body: {
+      libraryId: 'pack',
+      relPath: 'resource-lib/SKILL.md',
+      overwrite: true,
+      expectedSha256: row.installed.sha256,
+    },
+  })
+  assert.equal(updated.status, 200)
+  assert.equal(await readFile(join(writable, 'resource-lib', 'references', 'doc.md'), 'utf8'), 'v2')
+})
+
+test('install update requires force when a read-only duplicate still shadows it', async (t) => {
+  const base = await tempWorkspace(t)
+  const libraryPath = join(base, 'pack')
+  const shadowDir = join(base, 'custom')
+  await writeBundleSkill(libraryPath, 'shadow-update', { description: 'Library v1.', body: '# v1\n' })
+  await writeBundleSkill(shadowDir, 'shadow-update', { description: 'Read-only shadow.', body: '# shadow\n' })
+  const { api } = await fixture(base, {
+    config: {
+      writableRoot: join(base, 'managed'),
+      customSkillDirs: [shadowDir],
+      libraries: [{ id: 'pack', path: libraryPath }],
+    },
+  })
+  const seeded = await api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/install`,
+    body: { libraryId: 'pack', relPath: 'shadow-update/SKILL.md', force: true },
+  })
+  assert.equal(seeded.status, 200)
+  const state = await api.handle({ method: 'GET', url: `${API_PREFIX}/api/state` })
+  const entry = state.payload.skills.find(skill => skill.name === 'shadow-update' && skill.writable === true)
+  assert.ok(entry)
+  await writeBundleSkill(libraryPath, 'shadow-update', { description: 'Library v1.', body: '# v2\n' })
+  const blocked = await api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/install`,
+    body: {
+      libraryId: 'pack',
+      relPath: 'shadow-update/SKILL.md',
+      overwrite: true,
+      expectedSha256: entry.sha256,
+    },
+  })
+  assert.equal(blocked.status, 409)
+  assert.equal(blocked.payload.error.code, 'duplicate-name')
+  const forced = await api.handle({
+    method: 'POST',
+    url: `${API_PREFIX}/api/install`,
+    body: {
+      libraryId: 'pack',
+      relPath: 'shadow-update/SKILL.md',
+      overwrite: true,
+      expectedSha256: entry.sha256,
+      force: true,
+    },
+  })
+  assert.equal(forced.status, 200)
+})

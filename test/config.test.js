@@ -120,3 +120,10 @@ test('maxSkillBytes must be a positive bounded integer', () => {
     )
   }
 })
+
+test('environment path fallbacks are trimmed before resolution', () => {
+  const config = normalizeConfig({}, { DSH_AGENTS_HOME: '  /tmp/dsm-env-agents  ', DSH_HOME: ' /tmp/dsm-env-dsh ' })
+  assert.equal(config.agentsHome, '/tmp/dsm-env-agents')
+  assert.equal(config.dshHome, '/tmp/dsm-env-dsh')
+  assert.equal(config.writableRoot, join('/tmp/dsm-env-agents', 'skills'))
+})

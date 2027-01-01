@@ -20,6 +20,7 @@
 
 import { createApi, API_PREFIX } from './src/api.js'
 import { normalizeConfig } from './src/config.js'
+import { recoverInterruptedSwaps } from './src/recovery.js'
 
 /** Cordis plugin name. */
 export const name = 'skills-studio'
@@ -38,6 +39,12 @@ export const inject = ['webServer']
  */
 export function apply(ctx, config = {}) {
   const normalized = normalizeConfig(config)
+  try {
+    // Restore a bundle swap interrupted by a previous crash before requests are served.
+    void recoverInterruptedSwaps(normalized.writableRoot).catch(() => {})
+  } catch {
+    // Startup recovery must never prevent the plugin from loading.
+  }
   const api = createApi({ config: normalized, ctx })
 
   if (ctx === undefined || ctx === null || ctx.webServer === undefined || typeof ctx.webServer.register !== 'function') {

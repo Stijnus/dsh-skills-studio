@@ -302,3 +302,27 @@ test('detectConflicts caps overlap warnings and de-duplicates pairs', async (t) 
   assert.equal(warnings.length, 5, 'cap at five warnings')
   assert.equal(new Set(warnings.map(warning => warning.name)).size, warnings.length)
 })
+
+test('overlap warnings tie-break by left then right skill name', () => {
+  const description = 'Plan and verify every step of a long coding task with evidence.'
+  const entry = name => ({
+    valid: true,
+    name,
+    description,
+    rootId: 'r',
+    rootLabel: 'R',
+    relPath: `${name}/SKILL.md`,
+    entryName: name,
+    kind: 'bundle',
+    path: `/x/${name}/SKILL.md`,
+    rank: 1,
+    writable: false,
+  })
+  const warnings = detectConflicts([entry('b-two'), entry('a-one'), entry('c-three')])
+    .filter(conflict => conflict.code === 'overlap')
+  assert.deepEqual(warnings.map(warning => warning.name), [
+    'a-one / c-three',
+    'b-two / a-one',
+    'b-two / c-three',
+  ])
+})

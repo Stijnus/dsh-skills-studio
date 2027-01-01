@@ -275,3 +275,27 @@ by playwright-core. Evidence: [`raw/session-auth-final.json`](verify/raw/session
 `node --test` → **108/108**, including a new case that drives the handler with an
 unauthenticated, untrusted, connection-less, and broken admission, asserts no write happens,
 and confirms the transport marker is still checked first.
+
+## Current regression addendum — 2027-01-01
+
+Rerun after the bug-fix/optimization pass: resource digests, staged bundle swaps with
+startup/mutation crash recovery, serialized save/install, bounded hashing, owner-peer gate,
+editor stale-reload + focus restoration, and root/scanning fixes.
+
+- `npm run check` clean; `node --test` → **136/136** tests (no dependencies, temp dirs only).
+- Browser E2E: [`verify/e2e-ui-regression.cjs`](verify/e2e-ui-regression.cjs) → **14/14**
+  assertions in real headless Chrome against scratch `dsh web` instances.
+  - Main fixture (`e2e-alpha`, `e2e-beta`, `e2e-gamma`, `e2e-readonly`, `lib-update`;
+    library `e2e-library` with `lib-new`/`lib-update`) exercised the current
+    Installed/Available UI, stale-save Reload from disk, focus restoration after
+    cancelling delete/update confirmations, add/delete through the form, update/install,
+    search-empty state, and console cleanliness.
+  - Empty-library boot exercised the host-scope no-libraries search-empty state (the
+    previous blank Available tab bug).
+  - Evidence: [`verify/raw/e2e-ui-regression-final.json`](verify/raw/e2e-ui-regression-final.json)
+    plus `verify/screenshots/ui-regression-*.png`. One expected 422 from the deliberate
+    stale-save test is excluded from the console-error count; no unexpected console/page
+    errors occurred.
+- The historical 0.1.1 `e2e-ui.cjs` 28-assertion fixture was not re-run: it expects the
+  old 49-skill catalog with a `plugin-only` provider. The fixture-focused harness above is
+  the current-browser rerun; zh locale rendering was not re-exercised.

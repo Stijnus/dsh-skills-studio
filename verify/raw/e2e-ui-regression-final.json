@@ -1,0 +1,286 @@
+{
+  "tool": "e2e-ui-regression.cjs",
+  "startedAt": "2027-01-01T11:40:34.597Z",
+  "url": "http://127.0.0.1:60779/?token=...",
+  "summary": {
+    "total": 14,
+    "passed": 14,
+    "failed": 0
+  },
+  "results": [
+    {
+      "id": "installed-inventory",
+      "expected": {
+        "names": [
+          "e2e-alpha",
+          "e2e-beta",
+          "e2e-gamma",
+          "e2e-readonly",
+          "lib-update"
+        ],
+        "readonlyTags": 1,
+        "editButtons": 4,
+        "deleteButtons": 4
+      },
+      "observed": {
+        "installedNames": [
+          "e2e-alpha",
+          "e2e-beta",
+          "e2e-gamma",
+          "e2e-readonly",
+          "lib-update"
+        ],
+        "readonlyTags": 1,
+        "editButtons": 4,
+        "deleteButtons": 4
+      },
+      "pass": true
+    },
+    {
+      "id": "stats-strip",
+      "expected": {
+        "installed": "5",
+        "conflicts": "0"
+      },
+      "observed": {
+        "stats": [
+          "5",
+          "5",
+          "0"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "stale-save-offers-reload",
+      "expected": {
+        "status": 422,
+        "reloadVisible": true
+      },
+      "observed": {
+        "status": 422,
+        "reloadVisible": true
+      },
+      "pass": true
+    },
+    {
+      "id": "stale-reload-refreshes-draft",
+      "expected": {
+        "description": "Alpha fixture changed on disk by the browser E2E."
+      },
+      "observed": {
+        "value": "Alpha fixture changed on disk by the browser E2E."
+      },
+      "pass": true
+    },
+    {
+      "id": "delete-cancel-restores-focus",
+      "expected": {
+        "focused": "Delete e2e-beta"
+      },
+      "observed": {
+        "focused": "Delete e2e-beta"
+      },
+      "pass": true
+    },
+    {
+      "id": "add-skill-through-form",
+      "expected": {
+        "status": 200,
+        "row": true,
+        "disk": true
+      },
+      "observed": {
+        "status": 200,
+        "created": true,
+        "diskCreated": true
+      },
+      "pass": true
+    },
+    {
+      "id": "delete-skill-through-form",
+      "expected": {
+        "status": 200,
+        "rowGone": true,
+        "diskGone": true
+      },
+      "observed": {
+        "status": 200,
+        "removed": true,
+        "diskGone": true
+      },
+      "pass": true
+    },
+    {
+      "id": "available-library-and-plugins",
+      "expected": {
+        "rows": [
+          "lib-new",
+          "lib-update"
+        ],
+        "install": 1,
+        "update": 1,
+        "fromPlugins": true
+      },
+      "observed": {
+        "libRows": [
+          "lib-new",
+          "lib-update"
+        ],
+        "installLibNew": 1,
+        "updateLibUpdate": 1,
+        "catalogGroups": 1,
+        "catalogText": "From plugins\n\nSkills served by installed plugins — read-only here.\n\n3 skills\nO\noffice\n\nCreate, read, edit, and validate "
+      },
+      "pass": true
+    },
+    {
+      "id": "search-empty-state",
+      "expected": {
+        "text": "No skills match your search."
+      },
+      "observed": {
+        "found": true
+      },
+      "pass": true
+    },
+    {
+      "id": "update-cancel-restores-focus",
+      "expected": {
+        "focused": "Update lib-update"
+      },
+      "observed": {
+        "focused": "Update lib-update"
+      },
+      "pass": true
+    },
+    {
+      "id": "update-installed-skill",
+      "expected": {
+        "status": 200,
+        "updateButtonGone": true
+      },
+      "observed": {
+        "status": 200,
+        "updateGone": true,
+        "updatedText": "L\nlib-update\nINSTALLED\n\nLibrary update fixture drives the update button.\n\nbundle"
+      },
+      "pass": true
+    },
+    {
+      "id": "install-library-skill",
+      "expected": {
+        "installed": true,
+        "disk": true
+      },
+      "observed": {
+        "text": "L\nlib-new\nINSTALLED\n\nFresh library entry ready to install from the page.\n\nbundle",
+        "disk": true
+      },
+      "pass": true
+    },
+    {
+      "id": "search-empty-without-libraries",
+      "expected": {
+        "text": "No skills match your search."
+      },
+      "observed": {
+        "found": true,
+        "text": "AGENT SKILLS\n\nSkills\n\nInstall, add, edit, and validate the skills agents can load.\n\nRefresh\nAdd skill\n0\nINSTALLED\n3\nAVAILABLE\n0\nCONFLICTS\nInstalled\nAvailable\n\nN",
+        "pageErrors": []
+      },
+      "pass": true
+    },
+    {
+      "id": "no-console-errors",
+      "expected": {
+        "consoleErrors": 0,
+        "pageErrors": 0
+      },
+      "observed": {
+        "consoleErrors": [
+          "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+        ],
+        "unexpectedConsoleErrors": [],
+        "pageErrors": []
+      },
+      "pass": true
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+  ],
+  "pageErrors": [],
+  "apiLog": [
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/skill?rootId=user-agents&relPath=e2e-alpha%2FSKILL.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/save?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 422
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/skill?rootId=user-agents&relPath=e2e-alpha%2FSKILL.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/validate?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/save?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/delete?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/install?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/install?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    }
+  ]
+}

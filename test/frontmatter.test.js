@@ -109,3 +109,24 @@ test('serializeFrontmatter without body helpers writes only the block', () => {
   const block = serializeFrontmatter({ name: 'x', description: 'y' })
   assert.equal(block, '---\nname: x\ndescription: "y"\n---')
 })
+
+test('quoted serializer round-trips JSON control-character escapes through the copied parser', () => {
+  const description = 'carriage\rreturn\u0001backspace\bformfeed\f'
+  const text = serializeSkillFile({ name: 'controls', description, body: '' })
+  const parsed = parseFrontmatter(text)
+  assert.ok(parsed)
+  assert.equal(parsed.data.description, description)
+})
+
+test('serializeSkillFile normalizes CRLF and CR body line endings to LF', () => {
+  const text = serializeSkillFile({ name: 'newlines', description: 'x', body: '# Body\r\n\r\nText.\r' })
+  assert.equal(text.includes('\r'), false)
+  assert.equal(text, '---\nname: newlines\ndescription: "x"\n---\n# Body\n\nText.\n')
+})
+
+test('parseFrontmatter accepts ... as the closing frontmatter delimiter', () => {
+  const parsed = parseFrontmatter('---\nname: dotted\ndescription: closed with dots\n...\nbody')
+  assert.ok(parsed)
+  assert.equal(parsed.data.name, 'dotted')
+  assert.equal(parsed.body, 'body')
+})

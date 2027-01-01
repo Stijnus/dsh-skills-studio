@@ -4,14 +4,16 @@
 
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 
 import { normalizeConfig } from '../src/config.js'
 import { detectConflicts } from '../src/validate.js'
 import {
+  HARD_READ_LIMIT,
   computeLibraryStatus,
+  hashInstructionFile,
   scanLibraries,
   scanRoot,
   scanSkills,
@@ -311,4 +313,47 @@ test('sortSkills orders by rank, then name, then relPath', () => {
     { rank: 500, name: 'a', relPath: 'a.md' },
   ]
   assert.deepEqual(sortSkills(entries).map(entry => entry.name), ['z', 'a', 'b'])
+})
+
+test('library status notices resource-only changes and exposes the digest', async (t) => {
+  const base = await tempWorkspace(t)
+  const libraryPath = join(base, 'pack')
+  const writable = join(base, 'managed')
+  const config = normalizeConfig({
+    ...tempConfig(base),
+    writableRoot: writable,
+    libraries: [{ id: 'pack', label: 'Pack', path: libraryPath }],
+  })
+  await writeBundleSkill(libraryPath, 'resource-skill', { description: 'Resources.', body: '# same\n' })
+  await writeBundleSkill(writable, 'resource-skill', { description: 'Resources.', body: '# same\n' })
+  await mkdir(join(libraryPath, 'resource-skill', 'references'), { recursive: true })
+  await mkdir(join(writable, 'resource-skill', 'references'), { recursive: true })
+  await writeFile(join(libraryPath, 'resource-skill', 'references', 'doc.md'), 'v1')
+  await writeFile(join(writable, 'resource-skill', 'references', 'doc.md'), 'v1')
+  let scanned = await scanSkills({ config })
+  const installed = scanned.skills.find(skill => skill.name === 'resource-skill')
+  assert.equal(typeof installed?.resourcesDigest, 'string')
+  let libraries = await scanLibraries({ config, skills: scanned.skills })
+  assert.equal(libraries[0].skills[0].status, 'installed')
+  await writeFile(join(libraryPath, 'resource-skill', 'references', 'doc.md'), 'v2')
+  scanned = await scanSkills({ config })
+  libraries = await scanLibraries({ config, skills: scanned.skills })
+  assert.equal(libraries[0].skills[0].status, 'update')
+})
+
+test('hashInstructionFile bounds digesting above the hard read limit', async (t) => {
+  const base = await tempWorkspace(t)
+  const small = join(base, 'small.md')
+  await writeFile(small, 'small content')
+  assert.equal(
+    await hashInstructionFile(small),
+    createHash('sha256').update('small content').digest('hex'),
+  )
+  const huge = join(base, 'huge.md')
+  const body = Buffer.alloc(HARD_READ_LIMIT + 1024, 65)
+  await writeFile(huge, body)
+  const bounded = await hashInstructionFile(huge)
+  assert.equal(bounded.length, 64)
+  assert.notEqual(bounded, createHash('sha256').update(body).digest('hex'))
+  assert.equal(await hashInstructionFile(huge), bounded)
 })

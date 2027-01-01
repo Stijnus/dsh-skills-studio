@@ -438,3 +438,20 @@ These refine the sections above; the shipped behavior is authoritative and match
   library entry; a differing copy reports `conflict` with the shadowing explanation.
 - The extra writable root created when `writableRoot` differs from `<agentsHome>/skills` uses
   `scope: "managed"` and the label "My skills".
+- Bundle `SkillEntry` objects carry an optional `resourcesDigest`: a deterministic sha256
+  over resource files other than `SKILL.md`. Library status and install compare kind,
+  instruction sha256, and resource digest, so resource-only changes surface as `update`.
+  Bundle updates are staged and swapped, remove stale resources, and convert between flat
+  and bundle when the library entry changes shape.
+- Save and install hold the serialized mutation chain across scan, validation, and write;
+  install updates re-read the installed `SKILL.md` and refuse stale or vanished copies.
+  Install conflict checks include invalid local alias entries and apply the duplicate-name
+  gate to updates.
+- Carrier-admitted handlers require an owner principal and a live (non-aborted) Peer; the
+  legacy Connection path keeps the existing fail-closed behavior. Environment path
+  fallbacks are trimmed. Deletes reject symlinked intermediate directories; creates use a
+  no-clobber temp-link instead of a replacing rename.
+- A bundle swap interrupted between its two renames leaves `.name.old-<hex>`; startup
+  and every mutation recover that hidden backup when the canonical entry is missing.
+  Instruction hashing is bounded at `HARD_READ_LIMIT` bytes plus size/mtime above the
+  limit, and delete/update/install compare the same digest.

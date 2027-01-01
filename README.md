@@ -284,7 +284,7 @@ being flat files, the aliases need their own library entry.
 
 ## Verification
 
-- Host logic: `node --test` → 109 tests, no dependencies, temp dirs only.
+- Host logic: `node --test` → 136 tests, no dependencies, temp dirs only.
 - Session authentication (0.2.4): verified on a scratch `dsh web` instance and
   a real Chrome page — an unauthenticated POST gets `401 session-required` with
   no file written, a token-exchanged cookie saves and deletes, and a cookie
@@ -297,7 +297,14 @@ being flat files, the aliases need their own library entry.
   dark), and live desktop delivery with HMR and no restart. The 0.2.0 rename
   changes identifiers only and was re-checked with unit and syntax tests
   (105/105), not re-run through the E2E harnesses.
+- Current browser regression (2027-01-01): `verify/e2e-ui-regression.cjs` → **14/14**
+  assertions in real Chrome against scratch `dsh web` instances, covering the current
+  Installed/Available UI, stale-save **Reload from disk**, focus restoration after
+  cancelling delete/update confirmations, add/delete/update/install, search-empty with
+  and without libraries, and clean console/page errors. Evidence:
+  [`verify/raw/e2e-ui-regression-final.json`](verify/raw/e2e-ui-regression-final.json).
 - Baseline audit: [SKILLS-AUDIT.md](https://github.com/Stijnus/dsh-skills-studio/blob/main/SKILLS-AUDIT.md).
+- Feature proposals: [FEATURE-IDEAS.md](FEATURE-IDEAS.md).
 
 ## Development
 
@@ -315,6 +322,10 @@ checkout with `link:$PWD` under a throwaway `DSH_HOME` (see
 [From a local checkout](#from-a-local-checkout)) and pass the overlay config
 with `--patch`. Releases are tagged `vX.Y.Z`; `prepublishOnly` checks both halves
 and runs the tests before publishing.
+
+## Feature ideas
+
+See [FEATURE-IDEAS.md](FEATURE-IDEAS.md) for the prioritized list of proposed features.
 
 ## Uninstall
 

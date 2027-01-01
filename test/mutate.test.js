@@ -3,13 +3,14 @@
  */
 
 import assert from 'node:assert/strict'
-import { lstat, mkdir, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 
 import { normalizeConfig } from '../src/config.js'
 import { serializeSkillFile } from '../src/frontmatter.js'
-import { MutationError, createSkill, deleteSkill, installSkill, updateSkill } from '../src/mutate.js'
+import { MutationError, atomicCreateFile, createSkill, deleteSkill, installSkill, updateSkill } from '../src/mutate.js'
+import { recoverInterruptedSwaps } from '../src/recovery.js'
 import { resolveRoots } from '../src/roots.js'
 import { scanSkills, sha256 } from '../src/scan.js'
 import { tempConfig, tempWorkspace, writeBundleSkill, writeFlatSkill } from './helpers.js'
@@ -315,4 +316,149 @@ test('mutation errors name the refused case for the HTTP layer', async (t) => {
     () => createSkill({ root: readOnly, relPath: 'x/SKILL.md', markdown: 'x' }),
     error => error instanceof MutationError && error.code === 'read-only',
   )
+})
+
+test('installSkill update re-reads and checks the installed sha inside the mutation', async (t) => {
+  const base = await tempWorkspace(t)
+  const { config, root } = await setup(base)
+  await writeBundleSkill(root.path, 'changed-skill', { description: 'Installed copy.', body: '# original\n' })
+  const { skills } = await scanSkills({ config })
+  const installed = skills.find(skill => skill.name === 'changed-skill')
+  assert.ok(installed)
+  const edited = serializeSkillFile({ name: 'changed-skill', description: 'User edit.', body: '# edited\n' })
+  await writeFile(join(root.path, 'changed-skill', 'SKILL.md'), edited, 'utf8')
+  const content = Buffer.from('---\nname: changed-skill\ndescription: Library.\n---\n# library\n')
+  await assert.rejects(
+    () => installSkill({
+      root,
+      source: { kind: 'bundle', name: 'changed-skill', content },
+      installed,
+      overwrite: true,
+      expectedSha256: installed.sha256,
+    }),
+    error => error instanceof MutationError && error.code === 'stale',
+  )
+  assert.equal(await readFile(join(root.path, 'changed-skill', 'SKILL.md'), 'utf8'), edited)
+})
+
+test('installSkill update replaces bundle resources and removes stale files', async (t) => {
+  const base = await tempWorkspace(t)
+  const { config, root } = await setup(base)
+  const v1 = join(base, 'lib-v1', 'resource-skill')
+  const v2 = join(base, 'lib-v2', 'resource-skill')
+  await mkdir(join(v1, 'references'), { recursive: true })
+  await mkdir(join(v2, 'references'), { recursive: true })
+  const content1 = Buffer.from('---\nname: resource-skill\ndescription: Resources.\n---\n# v1\n')
+  const content2 = Buffer.from('---\nname: resource-skill\ndescription: Resources.\n---\n# v2\n')
+  await writeFile(join(v1, 'SKILL.md'), content1)
+  await writeFile(join(v1, 'references', 'old.md'), 'old reference')
+  await writeFile(join(v2, 'SKILL.md'), content2)
+  await writeFile(join(v2, 'references', 'new.md'), 'new reference')
+  await installSkill({ root, source: { kind: 'bundle', name: 'resource-skill', content: content1, bundleDir: v1 } })
+  const { skills } = await scanSkills({ config })
+  const installed = skills.find(skill => skill.name === 'resource-skill')
+  assert.ok(installed)
+  await installSkill({
+    root,
+    source: { kind: 'bundle', name: 'resource-skill', content: content2, bundleDir: v2 },
+    installed,
+    overwrite: true,
+    expectedSha256: installed.sha256,
+  })
+  await assert.rejects(() => stat(join(root.path, 'resource-skill', 'references', 'old.md')), error => error.code === 'ENOENT')
+  assert.equal(await readFile(join(root.path, 'resource-skill', 'references', 'new.md'), 'utf8'), 'new reference')
+  assert.equal((await readFile(join(root.path, 'resource-skill', 'SKILL.md'), 'utf8')).includes('# v2'), true)
+  assert.deepEqual((await listTree(root.path)).filter(name => name.includes('.tmp-') || name.includes('.old-')), [])
+})
+
+test('installSkill update converts flat to bundle and bundle to flat', async (t) => {
+  const base = await tempWorkspace(t)
+  const { config, root } = await setup(base)
+  const flatContent = Buffer.from('---\nname: shape-shift\ndescription: Flat version.\n---\n# flat\n')
+  await installSkill({ root, source: { kind: 'flat', name: 'shape-shift', content: flatContent } })
+  let scanned = await scanSkills({ config })
+  let installed = scanned.skills.find(skill => skill.name === 'shape-shift')
+  assert.ok(installed)
+  const bundleDir = join(base, 'lib', 'shape-shift')
+  await mkdir(join(bundleDir, 'references'), { recursive: true })
+  const bundleContent = Buffer.from('---\nname: shape-shift\ndescription: Bundle version.\n---\n# bundle\n')
+  await writeFile(join(bundleDir, 'SKILL.md'), bundleContent)
+  await writeFile(join(bundleDir, 'references', 'doc.md'), 'doc')
+  await installSkill({
+    root,
+    source: { kind: 'bundle', name: 'shape-shift', content: bundleContent, bundleDir },
+    installed,
+    overwrite: true,
+    expectedSha256: installed.sha256,
+  })
+  await assert.rejects(() => stat(join(root.path, 'shape-shift.md')), error => error.code === 'ENOENT')
+  assert.equal(await readFile(join(root.path, 'shape-shift', 'references', 'doc.md'), 'utf8'), 'doc')
+  scanned = await scanSkills({ config })
+  installed = scanned.skills.find(skill => skill.name === 'shape-shift')
+  assert.equal(installed.kind, 'bundle')
+  await installSkill({
+    root,
+    source: { kind: 'flat', name: 'shape-shift', content: flatContent },
+    installed,
+    overwrite: true,
+    expectedSha256: installed.sha256,
+  })
+  await assert.rejects(() => stat(join(root.path, 'shape-shift')), error => error.code === 'ENOENT')
+  assert.equal((await readFile(join(root.path, 'shape-shift.md'), 'utf8')).includes('# flat'), true)
+})
+
+test('deleteSkill refuses nested relPaths through a symlinked directory', async (t) => {
+  const base = await tempWorkspace(t)
+  const { root } = await setup(base)
+  await mkdir(root.path, { recursive: true })
+  const outside = join(base, 'outside')
+  await mkdir(outside, { recursive: true })
+  const victim = join(outside, 'victim.md')
+  await writeFile(victim, 'outside victim')
+  await symlink(outside, join(root.path, 'linked-dir'))
+  await assert.rejects(
+    () => deleteSkill({ root, relPath: 'linked-dir/victim.md', expectedSha256: sha256(Buffer.from('outside victim')) }),
+    error => error instanceof MutationError && error.code === 'symlink-target',
+  )
+  assert.ok((await stat(victim)).isFile())
+})
+
+test('atomicCreateFile refuses to clobber an existing target', async (t) => {
+  const base = await tempWorkspace(t)
+  const target = join(base, 'existing.md')
+  await writeFile(target, 'keep me')
+  await assert.rejects(
+    () => atomicCreateFile(target, 'new content'),
+    error => error instanceof MutationError && error.code === 'target-exists',
+  )
+  assert.equal(await readFile(target, 'utf8'), 'keep me')
+  assert.deepEqual((await readdir(base)).filter(name => name.includes('.tmp-')), [])
+})
+
+test('recoverInterruptedSwaps restores a hidden backup when its canonical path is missing', async (t) => {
+  const base = await tempWorkspace(t)
+  const { root } = await setup(base)
+  await mkdir(root.path, { recursive: true })
+  await writeBundleSkill(root.path, 'crash-skill', { description: 'Crash copy.' })
+  await rename(join(root.path, 'crash-skill'), join(root.path, '.crash-skill.old-abcdef123456'))
+  assert.equal(await recoverInterruptedSwaps(root.path), 1)
+  assert.ok((await stat(join(root.path, 'crash-skill', 'SKILL.md'))).isFile())
+  await assert.rejects(
+    () => stat(join(root.path, '.crash-skill.old-abcdef123456')),
+    error => error.code === 'ENOENT',
+  )
+})
+
+test('mutations recover an interrupted swap before writing', async (t) => {
+  const base = await tempWorkspace(t)
+  const { root } = await setup(base)
+  await mkdir(root.path, { recursive: true })
+  await writeBundleSkill(root.path, 'crash-skill', { description: 'Crash copy.' })
+  await rename(join(root.path, 'crash-skill'), join(root.path, '.crash-skill.old-abcdef123456'))
+  await createSkill({
+    root,
+    relPath: 'other-skill/SKILL.md',
+    markdown: serializeSkillFile({ name: 'other-skill', description: 'Other.', body: '# other\n' }),
+  })
+  assert.ok((await stat(join(root.path, 'crash-skill', 'SKILL.md'))).isFile())
 })

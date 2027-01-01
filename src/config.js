@@ -93,7 +93,7 @@ function isPlainObject(value) {
 function envString(env, key) {
   if (env === undefined || env === null) return undefined
   const value = /** @type {Record<string, unknown>} */ (env)[key]
-  return typeof value === 'string' && value.trim() !== '' ? value : undefined
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 }
 
 /**

@@ -3,6 +3,53 @@
 Entries for releases before 0.2.3 are on the
 [GitHub Releases](https://github.com/Stijnus/dsh-skills-studio/releases) page.
 
+## Unreleased
+
+### Fixed
+
+- Library install/update now compares the bundle shape and a deterministic
+  `resourcesDigest` (resources besides `SKILL.md`), so resource-only changes show
+  as **Update** and are copied. Bundle updates are staged in a fresh directory and
+  swapped in, removing stale resources and converting between flat and bundle when
+  a library entry changes shape.
+- Install updates re-read the installed `SKILL.md` inside the serialized mutation
+  and refuse stale or vanished copies; save and install now keep scan,
+  validation, and write in one serialized task so concurrent requests cannot
+  create duplicate/alias conflicts.
+- Install conflict checks include invalid local alias entries and apply the
+  duplicate-name gate to updates. Carrier-admitted requests now require the owner
+  principal, and an aborted Peer is refused.
+- `deleteSkill` rejects symlinked intermediate directories for nested relPaths;
+  skill creation uses a no-clobber link instead of a replacing rename; environment
+  path fallbacks are trimmed.
+- Frontmatter parsing decodes the full JSON escape set (including control
+  characters), body line endings are normalized to LF, and the editor strips
+  BOM/`...`-closed frontmatter correctly. The copied parser in `dsh-claude-skills`
+  received the same fix.
+- Interrupted bundle swaps now leave a recoverable hidden `.name.old-<hex>`
+  backup that startup and every mutation restore when the canonical path is
+  missing. Oversized instruction files hash at most `HARD_READ_LIMIT` bytes plus
+  size/mtime, and delete/update/install verify the same bounded digest instead of
+  reading the whole file.
+- The editor offers **Reload from disk** after a stale save, and cancelling an
+  inline delete/update confirmation returns focus to its trigger button.
+- The Skills page no longer blanks the Available tab on a no-match search when the
+  host-scope catalog cannot cover local roots, no longer reopens an editor cancelled
+  during loading, blocks Escape during in-flight saves/deletes, clears stale row
+  errors and confirmations after reload, resets force-save consent on edits,
+  excludes invalid entries from installed/plugin filters, surfaces forced-conflict
+  warnings after save/install, retries a forced update with its overwrite + expected
+  sha, and follows the main-view session's working-directory projection (with cwd
+  fallback and subscription-driven refresh).
+
+### Changed
+
+- Root resolution prefers the canonical project/user row when a custom directory
+  points at the same path, so a duplicate custom entry no longer replaces
+  `user-agents` metadata and rank.
+- Scanning reads roots and entries with bounded parallelism (8 at a time) while
+  preserving sorted output, keeping state scans fast with the new resource digest.
+
 ## 0.2.9 — 2026-12-29
 
 ### Changed

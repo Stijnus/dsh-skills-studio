@@ -65,6 +65,7 @@ window.__ModuleLoader__.load({
       'action.save': 'Save',
       'action.saving': 'Saving…',
       'action.edit': 'Edit',
+      'action.reload': 'Reload from disk',
       'action.delete': 'Delete',
       'action.deleting': 'Deleting…',
       'action.install': 'Install',
@@ -185,6 +186,8 @@ window.__ModuleLoader__.load({
       'status.saved': 'Saved · agents can see it now.',
       'status.savedNotVisible': "Saved, but the agent catalog hasn't shown it yet; it can take a moment.",
       'status.savedNoRegistry': 'Saved · the host cannot observe the session catalog from here. The filesystem provider watches this root, so agents pick it up on their next step.',
+      'status.savedWithConflicts': 'Saved, but other copies with this name remain on disk; only the lowest rank wins.',
+      'status.installedWithConflicts': 'Installed "{name}", but another copy with this name remains on disk; only the lowest rank wins.',
       'status.refreshed': 'Refreshed.',
       'status.deleted': 'Deleted "{name}".',
       'status.installed': 'Installed "{name}".',
@@ -225,6 +228,7 @@ window.__ModuleLoader__.load({
       'action.save': '保存',
       'action.saving': '正在保存…',
       'action.edit': '编辑',
+      'action.reload': '从磁盘重新加载',
       'action.delete': '删除',
       'action.deleting': '正在删除…',
       'action.install': '安装',
@@ -345,6 +349,8 @@ window.__ModuleLoader__.load({
       'status.saved': '已保存 · 智能体现在可以看到它。',
       'status.savedNotVisible': '已保存，但智能体目录尚未显示它；可能需要一点时间。',
       'status.savedNoRegistry': '已保存 · 宿主无法从这里观察会话技能目录。文件系统提供方会监听该根目录，智能体将在下一步获取到它。',
+      'status.savedWithConflicts': '已保存，但同名副本仍保留在磁盘上；只有 rank 最低者生效。',
+      'status.installedWithConflicts': '已安装“{name}”，但同名副本仍保留在磁盘上；只有 rank 最低者生效。',
       'status.refreshed': '已刷新。',
       'status.deleted': '已删除“{name}”。',
       'status.installed': '已安装“{name}”。',
@@ -500,12 +506,14 @@ window.__ModuleLoader__.load({
     function stripFrontmatter(text) {
       if (typeof text !== 'string') return ''
       var normalized = text.replace(/\r\n/g, '\n')
-      if (normalized.indexOf('---') !== 0) return normalized
-      var rest = normalized.slice(3)
-      if (rest.indexOf('\n') !== 0) return normalized
-      var end = rest.indexOf('\n---')
-      if (end < 0) return normalized
-      return rest.slice(end + 4).replace(/^\n/, '')
+      if (normalized.charCodeAt(0) === 0xfeff) normalized = normalized.slice(1)
+      var lines = normalized.split('\n')
+      if (lines.length === 0 || lines[0].trim() !== '---') return normalized
+      for (var i = 1; i < lines.length; i++) {
+        var line = lines[i].trim()
+        if (line === '---' || line === '...') return lines.slice(i + 1).join('\n')
+      }
+      return normalized
     }
 
     function conflictSeverity(conflict) {
@@ -596,6 +604,25 @@ window.__ModuleLoader__.load({
       return { text: tr('status.savedNotVisible'), tone: 'warn' }
     }
 
+    /** True when validation reports the optimistic expected-sha check failed. */
+    function hasStaleError(errors) {
+      var list = arr(errors)
+      for (var i = 0; i < list.length; i += 1) {
+        if (list[i] && list[i].code === 'stale') return true
+      }
+      return false
+    }
+
+    /** The first forced conflict message in a success payload, or ''. */
+    function forcedConflictMessage(body) {
+      var warnings = arr(body && body.warnings)
+      for (var i = 0; i < warnings.length; i++) {
+        var warning = warnings[i]
+        if (warning && warning.severity === 'error') return str(warning.message)
+      }
+      return ''
+    }
+
     /** Localized item count (the dictionaries only differ for the singular). */
     function countText(tr, count) {
       var key = count === 1 ? 'available.countOne' : 'available.count'
@@ -613,7 +640,7 @@ window.__ModuleLoader__.load({
       var installed = {}
       var skills = arr(data && data.skills)
       for (var j = 0; j < skills.length; j++) {
-        if (skills[j] && typeof skills[j].name === 'string') installed[skills[j].name] = true
+        if (skills[j] && skills[j].valid === true && typeof skills[j].name === 'string') installed[skills[j].name] = true
       }
       var catalog = data && data.catalog && typeof data.catalog === 'object' ? data.catalog : null
       // Plugin-provided catalog entries are shown even when the host-scope view
@@ -916,6 +943,7 @@ window.__ModuleLoader__.load({
       return h(
         'button',
         {
+          ref: props.buttonRef,
           type: 'button',
           className: classes,
           onClick: props.onClick,
@@ -1020,6 +1048,7 @@ window.__ModuleLoader__.load({
       var options = props.options
       var refs = React.useRef([])
       function onKeyDown(event, index) {
+        if (props.disabled === true) return
         var dir = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
         if (dir === 0) return
         event.preventDefault()
@@ -1044,8 +1073,10 @@ window.__ModuleLoader__.load({
               role: 'radio',
               'aria-checked': active ? 'true' : 'false',
               tabIndex: active ? 0 : -1,
+              disabled: props.disabled === true,
               className: 'dsm-seg-btn' + (active ? ' is-active' : ''),
               onClick: function () {
+                if (props.disabled === true) return
                 props.onChange(option.value)
               },
               onKeyDown: function (event) {
@@ -1203,9 +1234,17 @@ window.__ModuleLoader__.load({
       var confirming = props.confirming === true
       var busy = props.busy === true
       var confirmRef = React.useRef(null)
+      var triggerRef = React.useRef(null)
+      var wasConfirmingRef = React.useRef(false)
       React.useEffect(
         function () {
-          if (confirming && confirmRef.current && typeof confirmRef.current.focus === 'function') confirmRef.current.focus()
+          if (confirming) {
+            wasConfirmingRef.current = true
+            if (confirmRef.current && typeof confirmRef.current.focus === 'function') confirmRef.current.focus()
+          } else if (wasConfirmingRef.current) {
+            wasConfirmingRef.current = false
+            if (triggerRef.current && typeof triggerRef.current.focus === 'function') triggerRef.current.focus()
+          }
         },
         [confirming],
       )
@@ -1267,6 +1306,7 @@ window.__ModuleLoader__.load({
                   }, tr('action.edit')),
                   h(PillButton, {
                     key: 'delete',
+                    buttonRef: triggerRef,
                     variant: 'danger',
                     icon: h(IconTrash),
                     onClick: function () {
@@ -1389,6 +1429,17 @@ window.__ModuleLoader__.load({
     // Available tab
     // -----------------------------------------------------------------------
 
+    /** Retry options for a row's "Install anyway" button. An update retry must
+     * keep its overwrite contract and expected installed sha. */
+    function installForceOptions(item) {
+      var status = str(item && item.status)
+      var installed = item && item.installed && typeof item.installed === 'object' ? item.installed : null
+      if (status === 'update' && installed) {
+        return { force: true, overwrite: true, expectedSha256: str(installed.sha256) }
+      }
+      return { force: true }
+    }
+
     function rowMatches(item, query) {
       var q = str(query).trim().toLowerCase()
       if (!q) return true
@@ -1409,9 +1460,17 @@ window.__ModuleLoader__.load({
       var disabled = busy || props.anyBusy === true
       var confirming = props.confirming === true
       var confirmRef = React.useRef(null)
+      var triggerRef = React.useRef(null)
+      var wasConfirmingRef = React.useRef(false)
       React.useEffect(
         function () {
-          if (confirming && confirmRef.current && typeof confirmRef.current.focus === 'function') confirmRef.current.focus()
+          if (confirming) {
+            wasConfirmingRef.current = true
+            if (confirmRef.current && typeof confirmRef.current.focus === 'function') confirmRef.current.focus()
+          } else if (wasConfirmingRef.current) {
+            wasConfirmingRef.current = false
+            if (triggerRef.current && typeof triggerRef.current.focus === 'function') triggerRef.current.focus()
+          }
         },
         [confirming],
       )
@@ -1427,6 +1486,7 @@ window.__ModuleLoader__.load({
           : h(
               'button',
               {
+                ref: triggerRef,
                 type: 'button',
                 className: 'dsm-btn dsm-btn--sm dsm-btn--accent-outline',
                 onClick: function () {
@@ -1460,7 +1520,7 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'dsm-btn dsm-btn--sm dsm-btn--outline',
             onClick: function () {
-              props.onInstall(item, { force: true })
+              props.onInstall(item, installForceOptions(item))
             },
             disabled: disabled,
             'aria-label': tr('aria.installAnyway', { name: str(item.name) }),
@@ -1551,7 +1611,7 @@ window.__ModuleLoader__.load({
                       type: 'button',
                       className: 'dsm-btn dsm-btn--sm dsm-btn--outline',
                       onClick: function () {
-                        props.onInstall(item, { force: true })
+                        props.onInstall(item, installForceOptions(item))
                       },
                       disabled: disabled,
                     },
@@ -1704,7 +1764,7 @@ window.__ModuleLoader__.load({
       var installed = {}
       var skills = arr(data && data.skills)
       for (var i = 0; i < skills.length; i++) {
-        if (skills[i] && typeof skills[i].name === 'string') installed[skills[i].name] = true
+        if (skills[i] && skills[i].valid === true && typeof skills[i].name === 'string') installed[skills[i].name] = true
       }
       var catalogCoversLocal = catalog.coversLocalRoots !== false
       var catalogEntries = []
@@ -1742,13 +1802,13 @@ window.__ModuleLoader__.load({
         )
       }
       if (!hasLibraries && !hasCatalog) {
+        if (q && (libraries.length > 0 || entries.length > 0)) {
+          return panel(h(EmptyState, { title: tr('search.empty'), body: tr('search.emptyHint'), icon: h(IconSearch) }))
+        }
         if (catalog.available === true && !catalogCoversLocal) {
           // The plugin catalog exists but the host scope cannot see the local
           // roots: show the explanatory group instead of a misleading empty state.
-          return panel(catalogNode)
-        }
-        if (q && (libraries.length > 0 || entries.length > 0)) {
-          return panel(h(EmptyState, { title: tr('search.empty'), body: tr('search.emptyHint'), icon: h(IconSearch) }))
+          if (catalogNode !== null) return panel(catalogNode)
         }
         return panel(h(
           EmptyState,
@@ -1878,9 +1938,17 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
+      React.useEffect(function () {
+        if (typeof props.onBusyChange === 'function') props.onBusyChange(saving)
+        return function () {
+          if (typeof props.onBusyChange === 'function') props.onBusyChange(false)
+        }
+      }, [saving])
+
       function update(field, value) {
         setTouched(true)
         setSaveError('')
+        setForce(false)
         setDraft(function (previous) {
           var next = merged({}, previous)
           next[field] = value
@@ -1941,6 +2009,7 @@ window.__ModuleLoader__.load({
       )
 
       var errors = validation ? arr(validation.errors) : []
+      var stale = hasStaleError(errors)
       var conflicts = validation ? arr(validation.conflicts) : []
       var warnings = validation ? arr(validation.warnings) : []
       var blocking = blockingConflicts(conflicts)
@@ -1958,7 +2027,7 @@ window.__ModuleLoader__.load({
         }
       }
       var blockingNotForceable = blocking.length > 0 && !forceable
-      var blockedByConflicts = blocking.length > 0 && !force
+      var blockedByConflicts = blocking.length > 0 && !(force && forceable)
       var invalid = errors.length > 0 || blockedByConflicts
       var filled = str(draft.name).trim().length > 0 && str(draft.description).trim().length > 0
       var canSave = !saving && !invalid && filled
@@ -2077,6 +2146,7 @@ window.__ModuleLoader__.load({
           h(ChoiceSeg, {
             label: tr('field.kind'),
             value: draft.kind,
+            disabled: saving,
             options: [
               { value: 'bundle', label: tr('field.kindBundle') },
               { value: 'flat', label: tr('field.kindFlat') },
@@ -2092,7 +2162,17 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'dsm-card dsm-editor', 'data-dsm': 'editor' },
+        {
+          className: 'dsm-card dsm-editor',
+          'data-dsm': 'editor',
+          onKeyDown: function (event) {
+            if (!event || event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopPropagation()
+            if (saving) return
+            props.onCancel()
+          },
+        },
         h(
           'div',
           { className: 'dsm-editor-head' },
@@ -2297,6 +2377,18 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dsm-editor-actions' },
+            stale && mode === 'edit' && typeof props.onReload === 'function'
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsm-btn dsm-btn--ghost',
+                    onClick: props.onReload,
+                    disabled: saving,
+                  },
+                  tr('action.reload'),
+                )
+              : null,
             h(
               'button',
               {
@@ -2377,6 +2469,8 @@ window.__ModuleLoader__.load({
         var addRef = React.useRef(null)
         var rootRef = React.useRef(null)
         var refocusListRef = React.useRef(false)
+        var cwdUsedRef = React.useRef(null)
+        var editorBusyRef = React.useRef(false)
 
         React.useEffect(function () {
           mountedRef.current = true
@@ -2412,12 +2506,17 @@ window.__ModuleLoader__.load({
           var seq = ++loadSeqRef.current
           if (!silent) setPhase('loading')
           var cwd = typeof getCwd === 'function' ? getCwd() : null
+          cwdUsedRef.current = cwd
           return fetchJson(stateUrl(cwd))
             .then(function (response) {
               if (!mountedRef.current || seq !== loadSeqRef.current) return null
               var body = response.body
               if (response.ok && body && body.ok === true && body.roots !== undefined) {
                 setData(body)
+                setRowErrors({})
+                setRowForce({})
+                setConfirmDelete(null)
+                setConfirmUpdate(null)
                 setPhase('ready')
                 setLoadError('')
                 return body
@@ -2439,6 +2538,29 @@ window.__ModuleLoader__.load({
         React.useEffect(
           function () {
             loadState(false)
+          },
+          [],
+        )
+
+        React.useEffect(
+          function () {
+            var sessions = null
+            try {
+              sessions = ctx.get('sessions')
+            } catch (error) {
+              sessions = null
+            }
+            var list = sessions && sessions.list
+            if (!list || typeof list.subscribe !== 'function') return undefined
+            var unsubscribe = list.subscribe(function () {
+              if (!mountedRef.current) return
+              var next = typeof getCwd === 'function' ? getCwd() : null
+              if (next === cwdUsedRef.current) return
+              loadState(true)
+            })
+            return function () {
+              if (typeof unsubscribe === 'function') unsubscribe()
+            }
           },
           [],
         )
@@ -2539,12 +2661,16 @@ window.__ModuleLoader__.load({
         }
 
         function closeEditor() {
+          editorSeqRef.current += 1
           refocusListRef.current = true
           setEditor(null)
         }
 
         function handleSaved(body) {
-          var outcome = registryOutcome(body && body.registry, tr)
+          var conflict = forcedConflictMessage(body)
+          var outcome = conflict
+            ? { text: tr('status.savedWithConflicts'), tone: 'warn', detail: conflict }
+            : registryOutcome(body && body.registry, tr)
           refocusListRef.current = true
           setEditor(null)
           setMessage({ text: outcome.text, tone: outcome.tone, detail: outcome.detail })
@@ -2602,7 +2728,14 @@ window.__ModuleLoader__.load({
               var body = response.body || {}
               if (response.ok && body.ok === true) {
                 setConfirmUpdate(null)
-                setMessage({ text: tr(payload.overwrite ? 'status.updated' : 'status.installed', { name: str(item && item.name) }), tone: 'ok' })
+                var conflict = forcedConflictMessage(body)
+                setMessage({
+                  text: conflict
+                    ? tr('status.installedWithConflicts', { name: str(item && item.name) })
+                    : tr(payload.overwrite ? 'status.updated' : 'status.installed', { name: str(item && item.name) }),
+                  tone: conflict ? 'warn' : 'ok',
+                  detail: conflict || undefined,
+                })
                 return loadState(true)
               }
               var text = envelopeMessage(body) || tr('error.installFailed')
@@ -2658,11 +2791,13 @@ window.__ModuleLoader__.load({
         function onKeyDown(event) {
           if (!event || event.key !== 'Escape') return
           if (editor !== null) {
+            if (editorBusyRef.current) return
             event.preventDefault()
             event.stopPropagation()
             closeEditor()
             return
           }
+          if (busyKey !== null) return
           if (confirmDelete !== null) {
             event.preventDefault()
             event.stopPropagation()
@@ -2778,6 +2913,12 @@ window.__ModuleLoader__.load({
               cwd: cwd,
               onCancel: closeEditor,
               onSaved: handleSaved,
+              onBusyChange: function (busy) {
+                editorBusyRef.current = busy === true
+              },
+              onReload: function () {
+                if (editor && editor.mode === 'edit' && editor.skill) startEdit(editor.skill)
+              },
             })
           }
         } else if (phase === 'loading') {
@@ -3013,27 +3154,22 @@ window.__ModuleLoader__.load({
           if (!snapshot || typeof snapshot !== 'object' || !snapshot.byId || typeof snapshot.byId !== 'object') return null
           var byId = snapshot.byId
           var ids = Object.keys(byId)
-          if (ids.length === 0) return null
           var entry = null
-          var activeId = typeof snapshot.activeId === 'string' ? snapshot.activeId : null
-          var currentId = typeof snapshot.currentId === 'string' ? snapshot.currentId : null
-          if (activeId && byId[activeId]) entry = byId[activeId]
-          else if (currentId && byId[currentId]) entry = byId[currentId]
-          if (!entry) {
-            for (var i = 0; i < ids.length; i++) {
-              var candidate = byId[ids[i]]
-              if (candidate && candidate.retainedBy && (candidate.retainedBy.mainView || 0) > 0) {
-                entry = candidate
-                break
-              }
+          for (var i = 0; i < ids.length; i++) {
+            var candidate = byId[ids[i]]
+            if (candidate && candidate.retainedBy && (candidate.retainedBy.mainView || 0) > 0) {
+              entry = candidate
+              break
             }
           }
-          if (!entry) entry = byId[ids[0]]
           if (!entry || typeof entry !== 'object') return null
-          if (typeof entry.cwd === 'string' && entry.cwd.length > 0) return entry.cwd
+          if (entry.projectionValues && typeof entry.projectionValues === 'object' && typeof entry.projectionValues.workingDirectory === 'string' && entry.projectionValues.workingDirectory.length > 0) {
+            return entry.projectionValues.workingDirectory
+          }
           if (entry.workspace && typeof entry.workspace === 'object' && typeof entry.workspace.cwd === 'string' && entry.workspace.cwd.length > 0) {
             return entry.workspace.cwd
           }
+          if (typeof entry.cwd === 'string' && entry.cwd.length > 0) return entry.cwd
         } catch (error) {
           return null
         }

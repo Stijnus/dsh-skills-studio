@@ -16,7 +16,7 @@ import {
   resolveRoots,
 } from '../src/roots.js'
 import { normalizeConfig } from '../src/config.js'
-import { tempWorkspace } from './helpers.js'
+import { tempConfig, tempWorkspace } from './helpers.js'
 
 test('findProjectRoot returns the nearest ancestor containing .git', async (t) => {
   const base = await tempWorkspace(t)
@@ -192,4 +192,18 @@ test('pathIsDirectory reports missing paths and files as false', async (t) => {
   const base = await tempWorkspace(t)
   assert.equal(await pathIsDirectory(base), true)
   assert.equal(await pathIsDirectory(join(base, 'missing')), false)
+})
+
+test('a custom dir equal to the canonical agents root keeps the user-agents identity', async (t) => {
+  const base = await tempWorkspace(t)
+  const agents = join(base, 'agents')
+  await mkdir(join(agents, 'skills'), { recursive: true })
+  const config = normalizeConfig({
+    ...tempConfig(base),
+    writableRoot: join(base, 'managed'),
+    customSkillDirs: [join(agents, 'skills')],
+  })
+  const roots = await resolveRoots(config)
+  assert.equal(roots.some(root => root.id === 'user-agents'), true)
+  assert.equal(roots.some(root => root.id.startsWith('custom-')), false)
 })

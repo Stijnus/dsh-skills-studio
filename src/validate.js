@@ -219,7 +219,7 @@ export function overlapWarningsFor(skills) {
   }
   pairs.sort((left, right) => (
     right.score - left.score
-    || left.left.name.localeCompare(right.right.name)
+    || left.left.name.localeCompare(right.left.name)
     || left.right.name.localeCompare(right.right.name)
   ))
   return pairs.slice(0, MAX_OVERLAP_WARNINGS).map(pair => ({

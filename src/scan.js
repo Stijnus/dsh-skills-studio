@@ -14,8 +14,8 @@
 
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { readFile, readdir, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { lstat, readFile, readdir, stat } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 
 import { frontmatterBoolean, isKebabCase, parseFrontmatter } from './frontmatter.js'
 import { isSafeRelPath, pathIsDirectory, resolveInside, resolveRoots } from './roots.js'
@@ -31,7 +31,15 @@ import {
 const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR'])
 
 /** Upper bound for reading one instruction file while scanning, regardless of config. */
-const HARD_READ_LIMIT = 16 * 1024 * 1024
+export const HARD_READ_LIMIT = 16 * 1024 * 1024
+
+/** Resource-tree digest bounds, matching the install copy limits in mutate.js. */
+const RESOURCE_DIGEST_MAX_FILES = 512
+const RESOURCE_DIGEST_MAX_BYTES = 16 * 1024 * 1024
+const RESOURCE_DIGEST_MAX_DEPTH = 8
+
+/** Bounded parallel reads inside one root scan; results keep dirent order. */
+const SCAN_CONCURRENCY = 8
 
 /** Metadata version echoed by `/api/state`. */
 export const STATE_VERSION = 1
@@ -54,6 +62,7 @@ export const STATE_VERSION = 1
  * @property {string} entryName directory name or flat-file basename
  * @property {boolean} writable
  * @property {string} sha256 instruction-file content hash
+ * @property {string} [resourcesDigest] hash of bundle resources other than SKILL.md
  * @property {number} size byte size
  * @property {string} updatedAt ISO modification time
  * @property {boolean} valid
@@ -76,6 +85,96 @@ async function hashFile(path) {
 }
 
 /**
+ * Hash one instruction file. Files up to the hard read limit are hashed in
+ * full. Files above it are hashed over at most the first `HARD_READ_LIMIT` bytes
+ * plus their size and mtime, so scanning an arbitrarily large file stays bounded
+ * while still changing when the file is modified.
+ * @param {string} path
+ * @returns {Promise<string>}
+ */
+export async function hashInstructionFile(path) {
+  const info = await stat(path)
+  if (info.size <= HARD_READ_LIMIT) return hashFile(path)
+  const hash = createHash('sha256')
+  let remaining = HARD_READ_LIMIT
+  for await (const chunk of createReadStream(path)) {
+    if (remaining <= 0) break
+    const piece = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk
+    hash.update(piece)
+    remaining -= piece.length
+  }
+  hash.update(`\u0000oversize:${info.size}:${info.mtimeMs}`)
+  return hash.digest('hex')
+}
+
+/**
+ * Deterministic digest of one bundle's resource files (everything except the
+ * top-level SKILL.md, dot entries, symlinks, and special files), bounded like
+ * the install copy. Used to notice library resource updates that leave the
+ * instruction file unchanged.
+ * @param {string} bundleDir
+ * @returns {Promise<string>}
+ */
+async function bundleResourcesDigest(bundleDir) {
+  /** @type {string[]} */
+  const entries = []
+  let files = 0
+  let bytes = 0
+  let tooLarge = false
+  /** @param {string} dir @param {string} prefix @param {number} depth */
+  async function walk(dir, prefix, depth) {
+    if (tooLarge) return
+    if (depth >= RESOURCE_DIGEST_MAX_DEPTH) {
+      tooLarge = true
+      return
+    }
+    let dirents
+    try {
+      dirents = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    dirents.sort((left, right) => codepointCompare(left.name, right.name))
+    for (const dirent of dirents) {
+      if (tooLarge) return
+      if (dirent.name.startsWith('.')) continue
+      if (depth === 0 && dirent.name === 'SKILL.md') continue
+      const full = join(dir, dirent.name)
+      const rel = prefix === '' ? dirent.name : `${prefix}/${dirent.name}`
+      let info
+      try {
+        info = await lstat(full)
+      } catch {
+        continue
+      }
+      if (info.isSymbolicLink()) continue
+      if (info.isDirectory()) {
+        await walk(full, rel, depth + 1)
+        continue
+      }
+      if (!info.isFile()) continue
+      files += 1
+      bytes += info.size
+      if (files > RESOURCE_DIGEST_MAX_FILES || bytes > RESOURCE_DIGEST_MAX_BYTES) {
+        tooLarge = true
+        return
+      }
+      let hash
+      try {
+        hash = await hashFile(full)
+      } catch {
+        continue
+      }
+      entries.push(`${rel}\u0000${info.size}\u0000${hash}`)
+    }
+  }
+  await walk(bundleDir, '', 0)
+  if (tooLarge) entries.push('\u0001too-large')
+  entries.sort()
+  return sha256(entries.join('\n'))
+}
+
+/**
  * Scan every resolved root for one request.
  * @param {object} input
  * @param {import('./config.js').SkillsManagerConfig} input.config
@@ -86,10 +185,10 @@ export async function scanSkills({ config, cwd }) {
   const roots = await resolveRoots(config, cwd)
   /** @type {SkillEntry[]} */
   const skills = []
-  for (const root of roots) {
-    if (!root.exists) continue
-    skills.push(...await scanRoot(root, config))
-  }
+  const perRoot = await Promise.all(roots.map(async root => (
+    root.exists ? await scanRoot(root, config) : []
+  )))
+  for (const entries of perRoot) skills.push(...entries)
   return { roots, skills }
 }
 
@@ -111,21 +210,24 @@ export async function scanRoot(root, config) {
   dirents.sort((left, right) => codepointCompare(left.name, right.name))
   /** @type {SkillEntry[]} */
   const found = []
-  for (const dirent of dirents) {
-    if (dirent.name.startsWith('.')) continue
-    const entryPath = join(root.path, dirent.name)
-    try {
-      /** @type {'bundle'|'flat'|undefined} */
-      let kind = await classifyEntry(dirent, entryPath)
-      if (kind === undefined) continue
-      const entryName = kind === 'bundle' ? dirent.name : basename(dirent.name, '.md')
-      const filePath = kind === 'bundle' ? join(entryPath, 'SKILL.md') : entryPath
-      const entry = await readEntry({ root, entryName, kind, filePath, config })
-      if (entry !== undefined) found.push(entry)
-    } catch {
-      // One unreadable or racing entry must not hide the whole root.
-      continue
-    }
+  for (let index = 0; index < dirents.length; index += SCAN_CONCURRENCY) {
+    const batch = dirents.slice(index, index + SCAN_CONCURRENCY)
+    const results = await Promise.all(batch.map(async dirent => {
+      if (dirent.name.startsWith('.')) return undefined
+      const entryPath = join(root.path, dirent.name)
+      try {
+        /** @type {'bundle'|'flat'|undefined} */
+        const kind = await classifyEntry(dirent, entryPath)
+        if (kind === undefined) return undefined
+        const entryName = kind === 'bundle' ? dirent.name : basename(dirent.name, '.md')
+        const filePath = kind === 'bundle' ? join(entryPath, 'SKILL.md') : entryPath
+        return await readEntry({ root, entryName, kind, filePath, config })
+      } catch {
+        // One unreadable or racing entry must not hide the whole root.
+        return undefined
+      }
+    }))
+    for (const entry of results) if (entry !== undefined) found.push(entry)
   }
   return found
 }
@@ -202,7 +304,7 @@ async function readEntry({ root, entryName, kind, filePath, config }) {
   let buffer
   let contentSha
   if (fileStat.size > readLimit) {
-    contentSha = await hashFile(filePath)
+    contentSha = await hashInstructionFile(filePath)
   } else {
     try {
       buffer = await readFile(filePath)
@@ -216,6 +318,14 @@ async function readEntry({ root, entryName, kind, filePath, config }) {
   const analyzed = buffer === undefined
     ? tooLargeAnalysis(fileStat.size)
     : analyzeFrontmatter(buffer.toString('utf8'), entryName)
+  let resourcesDigest
+  if (kind === 'bundle') {
+    try {
+      resourcesDigest = await bundleResourcesDigest(dirname(filePath))
+    } catch {
+      resourcesDigest = undefined
+    }
+  }
 
   return {
     id: `${root.id}:${relPath}`,
@@ -234,6 +344,7 @@ async function readEntry({ root, entryName, kind, filePath, config }) {
     entryName,
     writable: root.writable,
     sha256: contentSha,
+    ...resourcesDigest === undefined ? {} : { resourcesDigest },
     size: buffer === undefined ? fileStat.size : buffer.length,
     updatedAt: fileStat.mtime.toISOString(),
     valid: analyzed.valid,
@@ -402,7 +513,7 @@ export function sortSkills(skills) {
  * @param {string} input.relPath library-relative instruction path from `/api/state`
  * @param {number} input.maxSkillBytes body cap
  * @returns {Promise<
- *   { ok: true, entry: { name: string, description: string, whenToUse?: string, modelInvocable: boolean, userInvocable: boolean, kind: 'bundle'|'flat', relPath: string, sha256: string, content: Buffer, bundleDir?: string, path: string } }
+ *   { ok: true, entry: { name: string, description: string, whenToUse?: string, modelInvocable: boolean, userInvocable: boolean, kind: 'bundle'|'flat', relPath: string, sha256: string, resourcesDigest?: string, content: Buffer, bundleDir?: string, path: string } }
  *   | { ok: false, code: 'not-found'|'invalid-path'|'invalid-library-skill'|'library-too-large', message: string, errors?: { field: string, code: string, message: string }[] }
  * >}
  */
@@ -473,6 +584,15 @@ export async function loadLibraryEntry({ library, relPath, maxSkillBytes }) {
       errors: validation.errors,
     }
   }
+  const bundleDir = kind === 'bundle' ? resolveInside(library.path, parts[0]) : undefined
+  let resourcesDigest
+  if (bundleDir !== undefined) {
+    try {
+      resourcesDigest = await bundleResourcesDigest(bundleDir)
+    } catch {
+      resourcesDigest = undefined
+    }
+  }
   return {
     ok: true,
     warnings: validation.warnings,
@@ -485,8 +605,9 @@ export async function loadLibraryEntry({ library, relPath, maxSkillBytes }) {
       kind,
       relPath,
       sha256: sha256(buffer),
+      ...resourcesDigest === undefined ? {} : { resourcesDigest },
       content: buffer,
-      ...kind === 'bundle' ? { bundleDir: resolveInside(library.path, parts[0]) } : {},
+      ...bundleDir === undefined ? {} : { bundleDir },
       path: absolutePath,
     },
   }
@@ -571,16 +692,20 @@ export async function scanLibraries({ config, skills }) {
  * Decide whether a library skill is installed, outdated, free, or shadowed.
  * Only `valid` installed entries count; an invalid on-disk copy never makes a
  * library row look installed.
- * @param {{ name: string, sha256: string }} librarySkill
+ * @param {{ name: string, sha256: string, kind?: 'bundle'|'flat', resourcesDigest?: string }} librarySkill
  * @param {SkillEntry[]} skills
  * @returns {{ status: 'installed'|'update'|'available'|'conflict', installed?: { rootId: string, relPath: string, sha256: string }, conflict?: import('./validate.js').Conflict }}
  */
 export function computeLibraryStatus(librarySkill, skills) {
+  const matchesShape = (skill) => (
+    (librarySkill.kind === undefined || skill.kind === librarySkill.kind)
+    && (librarySkill.resourcesDigest === undefined || skill.resourcesDigest === librarySkill.resourcesDigest)
+  )
   const sameName = skills.filter(skill => skill.valid === true && skill.name === librarySkill.name)
   const writableCopy = sameName.find(skill => skill.writable === true)
   if (writableCopy !== undefined) {
     const record = { rootId: writableCopy.rootId, relPath: writableCopy.relPath, sha256: writableCopy.sha256 }
-    return writableCopy.sha256 === librarySkill.sha256
+    return matchesShape(writableCopy) && writableCopy.sha256 === librarySkill.sha256
       ? { status: 'installed', installed: record }
       : { status: 'update', installed: record }
   }
@@ -591,7 +716,7 @@ export function computeLibraryStatus(librarySkill, skills) {
     // A byte-identical copy already in a read-only root means agents can load
     // exactly this library entry; there is nothing to install. Only differing
     // content is a shadowing conflict (installing would be shadowed).
-    const identical = shadowing.find(skill => skill.sha256 === librarySkill.sha256)
+    const identical = shadowing.find(skill => matchesShape(skill) && skill.sha256 === librarySkill.sha256)
     if (identical !== undefined) {
       return {
         status: 'installed',
