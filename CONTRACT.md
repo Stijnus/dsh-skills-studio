@@ -119,7 +119,8 @@ when missing). Project roots need a `cwd`; without one, skip them.
 Prefix `/skills-studio`, JSON only, `cache-control: no-store`, body cap 1 MiB.
 Breaking in 0.2.0: the prefix moved from `/skills-manager`; see the upgrade section in
 [README.md](README.md#upgrading-from-01x-and-dsh-skills-manager).
-Mutating requests (`/validate`, `/save`, `/delete`, `/install`) are guarded before
+Mutating requests (`/validate`, `/save`, `/delete`, `/install`, `/restore`,
+`/resource-save`, `/resource-delete`, `/install-batch`) are guarded before
 the body is read. The transport guard requires `x-dsh-skills-studio: 1` and
 `content-type: application/json`, and an `Origin` header, when present, must match
 the request `Host` (`403 forbidden` or `415 unsupported-media-type`). The same
@@ -131,7 +132,7 @@ browser cookie (or `/connect` API credential). Failures are `401 session-require
 `403 forbidden` (untrusted request), or `503 session-unavailable` when the profile
 can authenticate neither and therefore cannot admit the request. The two GET
 routes that return skill data
-(`/state`, `/skill`) require the same session; they carry no marker or content
+(`/state`, `/skill`, `/trash`, `/library/skill`, `/resource`) require the same session; they carry no marker or content
 type, so the session is their whole fence. `/api/health` requires the same
 session too, because it resolves and returns the profile paths. The guards
 protect the HTTP boundary only; `handle()` is transport-agnostic and
@@ -455,3 +456,76 @@ These refine the sections above; the shipped behavior is authoritative and match
   and every mutation recover that hidden backup when the canonical entry is missing.
   Instruction hashing is bounded at `HARD_READ_LIMIT` bytes plus size/mtime above the
   limit, and delete/update/install compare the same digest.
+
+## Feature roadmap additions (2026-01-01)
+
+All ten proposals in `FEATURE-IDEAS.md` are implemented. These surfaces refine the
+sections above and are covered by `test/features.test.js` and the browser regression
+harness.
+
+### State additions
+
+- `state.resolution = { duplicates, aliasGroups, servedIds }`.
+  - `duplicates[]`: `{ name, winnerId, winner, shadowedIds, entries }`. Winner and
+    entries are compact skill records (`id, name, rootId, rootLabel, relPath, path,
+    rank, kind, writable, valid`). Winner ordering is rank, then rootId, then
+    relPath. `servedIds` is `null` when `catalog.coversLocalRoots !== true`; when it
+    is true it lists scanned valid skill ids whose exact `path` the catalog serves.
+  - `aliasGroups[]`: `{ rootId, entryName, entries }` for entry-name collisions
+    across flat/bundle formats.
+- `state.trash`: array of trash manifests for the writable root, newest first. A
+  manifest is `{ id, rootId, rootLabel, name, relPath, kind, sha256, reason,
+  createdAt, payload }` where `reason` is `delete`, `update` or `install-update`.
+- Bundle `SkillEntry` and library rows carry `bundle`
+  `{ files: [{ path, size, sha256 }], bytes, truncated, skipped: { symlinks,
+  special, hidden } }`, bounded at 512 files, 16 MiB and depth 8. `resourcesDigest`
+  stays the digest over those files.
+- Library rows may have `status:"invalid"` with `valid:false` and `errors[]`; they
+  are excluded from `stats` available counts and from install/update matching.
+- `POST /api/save` and install responses keep their existing shapes; route status
+  codes are unchanged except for the new routes below.
+
+### New routes (same session + mutation marker guards)
+
+- `GET /trash` → `{ ok:true, entries:[manifest...] }`.
+- `POST /restore` body `{ id, overwrite?, expectedSha256? }` →
+  `{ ok:true, restored:{ relPath, name, kind } }`. Restoring without `overwrite`
+  fails `409 target-exists` when the target is present; overwriting requires the
+  current target's expected sha (`409 stale` on mismatch) and archives the replaced
+  copy in the trash. Unknown ids are `404 not-found`.
+- `GET /library/skill?libraryId=&relPath=` → `{ ok:true, library:{ id, label,
+  relPath }, entry:{ name, description, whenToUse?, modelInvocable, userInvocable,
+  kind, relPath, sha256, resourcesDigest?, bundle?, content } }`. Invalid entries
+  answer `422 invalid-library-skill` with `errors`; unknown library or entry is
+  `404`.
+- `GET /resource?rootId=&relPath=&file=` → `{ ok:true, resource:{ path, size,
+  sha256, content } }`. Only bundle skills have resources; `SKILL.md` and hidden or
+  escaping paths are refused (`400 invalid-path`). Binaries answer
+  `422 not-text`; files above `maxSkillBytes` answer `413 resource-too-large`.
+- `POST /resource-save` body `{ rootId, relPath, file, content, expectedSha256? }`
+  → `{ ok:true, resource:{ path, size, sha256, created } }`. Existing files require
+  the current sha (`409 stale` otherwise); new files use a no-clobber create. Write
+  roots only (`422 root-not-writable`); symlinked components are rejected.
+- `POST /resource-delete` body `{ rootId, relPath, file, expectedSha256? }` →
+  `{ ok:true, removed:{ path } }`; existing files require the matching sha.
+- `POST /install-batch` body `{ libraryId, items:[{ relPath, overwrite?, force?,
+  expectedSha256? }] }` (1–100 items) → `{ ok:true, library:{ id, label },
+  results:[{ relPath, ok:true, skill, warnings } | { relPath, ok:false, status,
+  error:{ code, message }, conflicts?, warnings? }], registry }`. All items run in
+  one serialized mutation; the final `registry` probe is for the last success (or
+  `null`).
+
+### Validation warnings
+
+`/api/validate` (and `validateDraft`) add non-blocking `warnings` with
+`severity:"warning"`: `empty-body`, `all-invocation-disabled`, `missing-resource`
+(body mentions a `references/`, `scripts/` or `assets/` path the bundle does not
+ship), and `unused-resources` (bundle files not referenced by the body).
+
+### Trash storage
+
+Trash lives under `<writableRoot>/.skills-studio/trash/<timestamp>-<8hex>/` with a
+`manifest.json` and a `payload` file or directory. `.skills-studio` is a dot
+directory and is never scanned as a skill. Retention is capped at 50 entries
+(`pruneTrash` removes the oldest). Restore validates the manifest, payload type and
+bundle tree safety, and keeps paths inside the writable root.

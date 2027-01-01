@@ -5,6 +5,41 @@ architecture (no server-side model calls, no shell, no network; only the
 configured writable root is written; every route requires the owner Harness
 session). Effort: S = small, M = medium, L = large.
 
+## Status — all ten items implemented
+
+Implemented in the 2026-01-01 feature pass, with host, client, and test coverage:
+
+1. Read-only **View** opens every scanned skill (read-only roots and invalid
+   entries included) in `SkillViewer` with frontmatter chips, `whenToUse`, all
+   errors, path, size, mtime and sha; the 413 response stays explicit.
+2. `/state.resolution` projects winners, shadowed copies and alias groups, plus
+   `servedIds` when `coversLocalRoots` is true. Rows show Served/Winner/
+   Shadowed/Alias badges; shadowed writable copies get **Delete shadowed copy**;
+   unknown coverage shows one host-scope note.
+3. Deletes, updates and replaced copies are archived under
+   `.skills-studio/trash/` (50-entry cap); **Trash and previous versions**
+   restores with conflict and stale-sha checks, and restores archive what they
+   replace.
+4. `GET /api/library/skill` and the **Update** confirmation show a bounded line
+   diff, format changes, and resource file changes.
+5. Invalid library entries ship as `status:"invalid"` with their errors,
+   are excluded from counts and installs, and every installed error is rendered.
+6. `bundle` metadata (files, bytes, skipped counts, truncated) powers a
+   **Bundle contents** disclosure, resource badges and the update diff.
+7. `POST /api/install-batch` returns per-item outcomes; the Available tab adds
+   checkboxes, **Install selected**, **Update all**, and a failure summary.
+8. Installed/Available toolbars add status, root and library filters, name/
+   last-modified sort, and search across `whenToUse` and root labels; the query
+   persists across tabs and en/zh strings cover every control.
+9. The editor's **Bundle resources** panel lists, reads, edits, creates and
+   deletes text resources through atomic, SHA-checked routes.
+10. `validateDraft` adds deterministic warnings for empty bodies, disabled
+    invocation, missing resource references and unused bundle resources.
+
+See [CONTRACT.md](CONTRACT.md), [CHANGELOG.md](CHANGELOG.md) and
+[SKILLS-VERIFICATION.md](SKILLS-VERIFICATION.md) for the exact surfaces and
+evidence.
+
 ## 1. Read-only skill viewer — S
 
 Let every scanned skill open in a read-only card, including skills in read-only

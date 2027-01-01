@@ -24,11 +24,16 @@ import {
   MutationError,
   buildSkillFile,
   createSkill,
+  deleteBundleResource,
   deleteSkill,
   installSkill,
+  readBundleResource,
+  restoreSkill,
   updateSkill,
+  writeBundleResource,
 } from './mutate.js'
 import { resolveRoots } from './roots.js'
+import { listTrash } from './trash.js'
 import {
   STATE_VERSION,
   loadLibraryEntry,
@@ -39,6 +44,7 @@ import {
 import {
   FORCE_BYPASSABLE_CODES,
   computeLibraryConflict,
+  computeResolution,
   conflictEntry,
   detectConflicts,
   overlapWarningsForCandidate,
@@ -79,6 +85,13 @@ const SESSION_REQUIRED_PATHS = new Set([
   `${API_PREFIX}/api/save`,
   `${API_PREFIX}/api/delete`,
   `${API_PREFIX}/api/install`,
+  `${API_PREFIX}/api/install-batch`,
+  `${API_PREFIX}/api/library/skill`,
+  `${API_PREFIX}/api/resource`,
+  `${API_PREFIX}/api/resource-save`,
+  `${API_PREFIX}/api/resource-delete`,
+  `${API_PREFIX}/api/trash`,
+  `${API_PREFIX}/api/restore`,
 ])
 
 /** Default registry visibility deadline, per CONTRACT (2000 ms, polled every 50 ms). */
@@ -125,6 +138,13 @@ export function createApi(options) {
     [`${API_PREFIX}/api/save`, { methods: ['POST'], run: saveRoute }],
     [`${API_PREFIX}/api/delete`, { methods: ['POST'], run: deleteRoute }],
     [`${API_PREFIX}/api/install`, { methods: ['POST'], run: installRoute }],
+    [`${API_PREFIX}/api/install-batch`, { methods: ['POST'], run: installBatchRoute }],
+    [`${API_PREFIX}/api/library/skill`, { methods: ['GET'], run: librarySkillRoute }],
+    [`${API_PREFIX}/api/resource`, { methods: ['GET'], run: resourceRoute }],
+    [`${API_PREFIX}/api/resource-save`, { methods: ['POST'], run: resourceSaveRoute }],
+    [`${API_PREFIX}/api/resource-delete`, { methods: ['POST'], run: resourceDeleteRoute }],
+    [`${API_PREFIX}/api/trash`, { methods: ['GET'], run: trashRoute }],
+    [`${API_PREFIX}/api/restore`, { methods: ['POST'], run: restoreRoute }],
     [`${API_PREFIX}/api/health`, { methods: ['GET'], run: healthRoute }],
   ])
 
@@ -318,6 +338,31 @@ export function createApi(options) {
   }
 
   /**
+   * IDs of scanned valid skills whose exact instruction path the live catalog
+   * serves, when the listing is known to cover the local roots. Returns null when
+   * coverage is unknown so callers never report a false 'not served'.
+   * @param {import('./scan.js').SkillEntry[]} skills
+   * @param {{ available?: boolean, coversLocalRoots?: boolean, entries?: { path?: string }[] } | undefined} catalog
+   * @returns {string[] | null}
+   */
+  function servedSkillIds(skills, catalog) {
+    if (catalog === undefined || catalog === null || catalog.coversLocalRoots !== true) return null
+    const byPath = new Map()
+    for (const skill of skills) {
+      if (skill.valid !== true || typeof skill.path !== 'string') continue
+      const ids = byPath.get(skill.path)
+      if (ids === undefined) byPath.set(skill.path, [skill.id])
+      else ids.push(skill.id)
+    }
+    const served = new Set()
+    for (const entry of catalog.entries ?? []) {
+      if (entry === null || typeof entry !== 'object' || typeof entry.path !== 'string') continue
+      for (const id of byPath.get(entry.path) ?? []) served.add(id)
+    }
+    return [...served].sort()
+  }
+
+  /**
    * Project the live registry catalog defensively.
    * @param {string | undefined} cwd
    * @param {Set<string>} scannedNames
@@ -486,8 +531,10 @@ export function createApi(options) {
     if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
     const { roots, skills } = await scanSkills({ config, cwd: cwd.value })
     const libraries = await scanLibraries({ config, skills })
+    const trash = await listTrash(config.writableRoot)
     const conflicts = detectConflicts(skills)
     const catalog = await readCatalog(cwd.value, scannedNameSet(skills), roots)
+    const resolution = { ...computeResolution(skills), servedIds: servedSkillIds(skills, catalog) }
     const ordered = sortSkills(skills)
     return {
       status: 200,
@@ -501,6 +548,8 @@ export function createApi(options) {
         libraries,
         catalog,
         conflicts,
+        resolution,
+        trash,
         stats: {
           skills: ordered.length,
           editable: ordered.filter(skill => skill.writable === true).length,
@@ -659,6 +708,179 @@ export function createApi(options) {
     }
   }
 
+  /**
+   * Core of one library install, run inside the caller's serialized mutation.
+   * @param {{ body: Record<string, any>, cwdValue: string | undefined }} input
+   * @returns {Promise<Record<string, any>>}
+   */
+  async function performInstall({ body, cwdValue }) {
+    const library = config.libraries.find(candidate => candidate.id === body.libraryId)
+    if (library === undefined) {
+      return failure(404, 'library-not-found', `Unknown library "${body.libraryId}".`)
+    }
+    const loaded = await loadLibraryEntry({
+      library,
+      relPath: body.relPath,
+      maxSkillBytes: config.maxSkillBytes,
+    })
+    if (!loaded.ok) {
+      if (loaded.code === 'invalid-library-skill') {
+        return {
+          status: 422,
+          payload: {
+            ok: false,
+            error: { code: loaded.code, message: loaded.message },
+            errors: loaded.errors ?? [],
+          },
+        }
+      }
+      const status = loaded.code === 'not-found' ? 404
+        : loaded.code === 'library-too-large' ? 413
+          : 400
+      return failure(status, loaded.code, loaded.message)
+    }
+    const source = loaded.entry
+    const { roots, skills } = await scanSkills({ config, cwd: cwdValue })
+    const root = roots.find(candidate => candidate.writable === true)
+    if (root === undefined) return failure(500, 'internal', 'No writable root is configured.')
+
+    const sameName = skills.filter(skill => skill.valid === true && skill.name === source.name)
+    const installed = sameName.find(skill => skill.writable === true)
+    const shadowing = sameName.filter(skill => skill.writable !== true)
+    const identicalReadOnly = installed === undefined
+      ? shadowing.find(skill => (
+        skill.kind === source.kind
+        && skill.sha256 === source.sha256
+        && (skill.resourcesDigest ?? undefined) === (source.resourcesDigest ?? undefined)
+      ))
+      : undefined
+    if (identicalReadOnly !== undefined) {
+      return mutationFailure(new MutationError(
+        'already-installed',
+        `This library skill is already available read-only from ${identicalReadOnly.rootLabel}.`,
+        { rootId: identicalReadOnly.rootId, relPath: identicalReadOnly.relPath },
+      ))
+    }
+    const overwrite = body.overwrite === true
+    const force = body.force === true
+    const expectedSha256 = typeof body.expectedSha256 === 'string' ? body.expectedSha256 : undefined
+    /** @type {import('./validate.js').Conflict[]} */
+    const warnings = [...(loaded.warnings ?? [])]
+
+    if (installed !== undefined) {
+      if (installed.kind === source.kind
+        && installed.sha256 === source.sha256
+        && (installed.resourcesDigest ?? undefined) === (source.resourcesDigest ?? undefined)) {
+        return mutationFailure(new MutationError('already-installed', 'This library skill is already installed.'))
+      }
+      if (!overwrite) {
+        return mutationFailure(new MutationError(
+          'overwrite-required',
+          'Replacing an installed skill requires overwrite: true and its expected sha256.',
+        ))
+      }
+      if (expectedSha256 === undefined || expectedSha256 === '') {
+        return mutationFailure(new MutationError('stale', 'expectedSha256 is required to update an installed skill.'))
+      }
+      if (expectedSha256 !== installed.sha256) {
+        return mutationFailure(new MutationError('stale', 'The installed copy changed on disk since it was read; refresh and try again.'))
+      }
+    }
+
+    if (shadowing.length > 0) {
+      const conflict = computeLibraryConflict(
+        source.name,
+        [...shadowing]
+          .sort((left, right) => left.rank - right.rank)
+          .map(conflictEntry),
+      )
+      if (!force) {
+        return {
+          status: 409,
+          payload: {
+            ok: false,
+            error: { code: 'duplicate-name', message: conflict.message, details: { conflicts: [conflict] } },
+            conflicts: [conflict],
+          },
+        }
+      }
+      warnings.push(conflict)
+    }
+
+    if (installed === undefined) {
+      const alias = skills.find(skill => (
+        skill.writable === true
+        && skill.entryName === source.name
+        && skill.kind !== source.kind
+      ))
+      if (alias !== undefined) {
+        const conflict = /** @type {import('./validate.js').Conflict} */ ({
+          code: 'alias-collision',
+          severity: 'error',
+          name: source.name,
+          message: `A ${alias.kind} entry "${alias.relPath}" already claims this skill name in the writable root.`,
+          entries: [conflictEntry(alias)],
+        })
+        if (!force) {
+          return {
+            status: 409,
+            payload: {
+              ok: false,
+              error: { code: 'alias-collision', message: conflict.message, details: { conflicts: [conflict] } },
+              conflicts: [conflict],
+            },
+          }
+        }
+        warnings.push(conflict)
+      }
+    }
+
+    const others = skills.filter(skill => (
+      skill.name !== source.name
+      && (installed === undefined || !(skill.rootId === installed.rootId && skill.relPath === installed.relPath))
+    ))
+    warnings.push(...overlapWarningsForCandidate({
+      name: source.name,
+      description: source.description,
+      entry: undefined,
+      skills: others,
+    }))
+
+    let installedResult
+    try {
+      installedResult = await installSkill({
+        root,
+        source: {
+          kind: source.kind,
+          name: source.name,
+          content: source.content,
+          ...source.bundleDir === undefined ? {} : { bundleDir: source.bundleDir },
+        },
+        installed,
+        overwrite,
+        expectedSha256,
+      })
+    } catch (error) {
+      return mutationFailure(error)
+    }
+    const fresh = await scanSkills({ config, cwd: cwdValue })
+    const entry = fresh.skills.find(candidate => (
+      candidate.rootId === root.id && candidate.relPath === installedResult.relPath
+    ))
+    if (entry === undefined) {
+      return failure(500, 'internal', 'The skill was installed but could not be re-read from disk.')
+    }
+    return {
+      __success: true,
+      entry,
+      libraryId: library.id,
+      libraryRelPath: source.relPath,
+      warnings,
+      scannedNames: scannedNameSet(fresh.skills),
+      roots: fresh.roots,
+    }
+  }
+
   /** @param {{ url: URL, body: unknown }} request */
   async function installRoute({ url, body }) {
     if (!isPlainObject(body)) return failure(400, 'bad-request', 'A JSON object body is required.')
@@ -679,171 +901,7 @@ export function createApi(options) {
     const cwd = readCwd(url, body)
     if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
     const result = await serializeMutation(async () => {
-      const library = config.libraries.find(candidate => candidate.id === body.libraryId)
-      if (library === undefined) {
-        return failure(404, 'library-not-found', `Unknown library "${body.libraryId}".`)
-      }
-      const loaded = await loadLibraryEntry({
-        library,
-        relPath: body.relPath,
-        maxSkillBytes: config.maxSkillBytes,
-      })
-      if (!loaded.ok) {
-        if (loaded.code === 'invalid-library-skill') {
-          return {
-            status: 422,
-            payload: {
-              ok: false,
-              error: { code: loaded.code, message: loaded.message },
-              errors: loaded.errors ?? [],
-            },
-          }
-        }
-        const status = loaded.code === 'not-found' ? 404
-          : loaded.code === 'library-too-large' ? 413
-            : 400
-        return failure(status, loaded.code, loaded.message)
-      }
-      const source = loaded.entry
-      const { roots, skills } = await scanSkills({ config, cwd: cwd.value })
-      const root = roots.find(candidate => candidate.writable === true)
-      if (root === undefined) return failure(500, 'internal', 'No writable root is configured.')
-
-      const sameName = skills.filter(skill => skill.valid === true && skill.name === source.name)
-      const installed = sameName.find(skill => skill.writable === true)
-      const shadowing = sameName.filter(skill => skill.writable !== true)
-      const identicalReadOnly = installed === undefined
-        ? shadowing.find(skill => (
-          skill.kind === source.kind
-          && skill.sha256 === source.sha256
-          && (skill.resourcesDigest ?? undefined) === (source.resourcesDigest ?? undefined)
-        ))
-        : undefined
-      if (identicalReadOnly !== undefined) {
-        return mutationFailure(new MutationError(
-          'already-installed',
-          `This library skill is already available read-only from ${identicalReadOnly.rootLabel}.`,
-          { rootId: identicalReadOnly.rootId, relPath: identicalReadOnly.relPath },
-        ))
-      }
-      const overwrite = body.overwrite === true
-      const force = body.force === true
-      const expectedSha256 = typeof body.expectedSha256 === 'string' ? body.expectedSha256 : undefined
-      /** @type {import('./validate.js').Conflict[]} */
-      const warnings = [...(loaded.warnings ?? [])]
-
-      if (installed !== undefined) {
-        if (installed.kind === source.kind
-          && installed.sha256 === source.sha256
-          && (installed.resourcesDigest ?? undefined) === (source.resourcesDigest ?? undefined)) {
-          return mutationFailure(new MutationError('already-installed', 'This library skill is already installed.'))
-        }
-        if (!overwrite) {
-          return mutationFailure(new MutationError(
-            'overwrite-required',
-            'Replacing an installed skill requires overwrite: true and its expected sha256.',
-          ))
-        }
-        if (expectedSha256 === undefined || expectedSha256 === '') {
-          return mutationFailure(new MutationError('stale', 'expectedSha256 is required to update an installed skill.'))
-        }
-        if (expectedSha256 !== installed.sha256) {
-          return mutationFailure(new MutationError('stale', 'The installed copy changed on disk since it was read; refresh and try again.'))
-        }
-      }
-
-      if (shadowing.length > 0) {
-        const conflict = computeLibraryConflict(
-          source.name,
-          [...shadowing]
-            .sort((left, right) => left.rank - right.rank)
-            .map(conflictEntry),
-        )
-        if (!force) {
-          return {
-            status: 409,
-            payload: {
-              ok: false,
-              error: { code: 'duplicate-name', message: conflict.message, details: { conflicts: [conflict] } },
-              conflicts: [conflict],
-            },
-          }
-        }
-        warnings.push(conflict)
-      }
-
-      if (installed === undefined) {
-        const alias = skills.find(skill => (
-          skill.writable === true
-          && skill.entryName === source.name
-          && skill.kind !== source.kind
-        ))
-        if (alias !== undefined) {
-          const conflict = /** @type {import('./validate.js').Conflict} */ ({
-            code: 'alias-collision',
-            severity: 'error',
-            name: source.name,
-            message: `A ${alias.kind} entry "${alias.relPath}" already claims this skill name in the writable root.`,
-            entries: [conflictEntry(alias)],
-          })
-          if (!force) {
-            return {
-              status: 409,
-              payload: {
-                ok: false,
-                error: { code: 'alias-collision', message: conflict.message, details: { conflicts: [conflict] } },
-                conflicts: [conflict],
-              },
-            }
-          }
-          warnings.push(conflict)
-        }
-      }
-
-      const others = skills.filter(skill => (
-        skill.name !== source.name
-        && (installed === undefined || !(skill.rootId === installed.rootId && skill.relPath === installed.relPath))
-      ))
-      warnings.push(...overlapWarningsForCandidate({
-        name: source.name,
-        description: source.description,
-        entry: undefined,
-        skills: others,
-      }))
-
-      let installedResult
-      try {
-        installedResult = await installSkill({
-          root,
-          source: {
-            kind: source.kind,
-            name: source.name,
-            content: source.content,
-            ...source.bundleDir === undefined ? {} : { bundleDir: source.bundleDir },
-          },
-          installed,
-          overwrite,
-          expectedSha256,
-        })
-      } catch (error) {
-        return mutationFailure(error)
-      }
-      const fresh = await scanSkills({ config, cwd: cwd.value })
-      const entry = fresh.skills.find(candidate => (
-        candidate.rootId === root.id && candidate.relPath === installedResult.relPath
-      ))
-      if (entry === undefined) {
-        return failure(500, 'internal', 'The skill was installed but could not be re-read from disk.')
-      }
-      return {
-        __success: true,
-        entry,
-        libraryId: library.id,
-        libraryRelPath: source.relPath,
-        warnings,
-        scannedNames: scannedNameSet(fresh.skills),
-        roots: fresh.roots,
-      }
+      return performInstall({ body, cwdValue: cwd.value })
     })
     if (result.__success !== true) return result
     const registry = await probeRegistry({
@@ -865,6 +923,268 @@ export function createApi(options) {
     }
   }
 
+  /** @param {{ url: URL, body: unknown }} request */
+  async function installBatchRoute({ url, body }) {
+    if (!isPlainObject(body)) return failure(400, 'bad-request', 'A JSON object body is required.')
+    if (typeof body.libraryId !== 'string' || body.libraryId === '') return failure(400, 'bad-request', 'libraryId is required.')
+    if (!Array.isArray(body.items) || body.items.length === 0) return failure(400, 'bad-request', 'items must be a non-empty array.')
+    if (body.items.length > 100) return failure(400, 'bad-request', 'items must contain at most 100 entries.')
+    for (const [index, item] of body.items.entries()) {
+      if (!isPlainObject(item)) return failure(400, 'bad-request', `items[${index}] must be an object.`)
+      if (typeof item.relPath !== 'string' || item.relPath === '') return failure(400, 'bad-request', `items[${index}].relPath is required.`)
+      for (const field of ['overwrite', 'force']) {
+        if (item[field] !== undefined && typeof item[field] !== 'boolean') {
+          return failure(400, 'bad-request', `items[${index}].${field} must be a boolean.`)
+        }
+      }
+      if (item.expectedSha256 !== undefined && typeof item.expectedSha256 !== 'string') {
+        return failure(400, 'bad-request', `items[${index}].expectedSha256 must be a string.`)
+      }
+    }
+    const cwd = readCwd(url, body)
+    if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
+    const library = config.libraries.find(candidate => candidate.id === body.libraryId)
+    if (library === undefined) return failure(404, 'library-not-found', `Unknown library "${body.libraryId}".`)
+    const outcome = await serializeMutation(async () => {
+      const results = []
+      let lastSuccess
+      for (const item of body.items) {
+        const itemBody = {
+          libraryId: body.libraryId,
+          relPath: item.relPath,
+          ...item.overwrite === undefined ? {} : { overwrite: item.overwrite },
+          ...item.force === undefined ? {} : { force: item.force },
+          ...item.expectedSha256 === undefined ? {} : { expectedSha256: item.expectedSha256 },
+        }
+        const result = await performInstall({ body: itemBody, cwdValue: cwd.value })
+        if (result.__success === true) {
+          lastSuccess = result
+          results.push({ relPath: item.relPath, ok: true, skill: result.entry, warnings: result.warnings })
+        } else {
+          results.push({
+            relPath: item.relPath,
+            ok: false,
+            status: result.status,
+            error: result.payload?.error ?? { code: 'failed', message: 'Install failed.' },
+            ...result.payload?.conflicts === undefined ? {} : { conflicts: result.payload.conflicts },
+            ...result.payload?.warnings === undefined ? {} : { warnings: result.payload.warnings },
+          })
+        }
+      }
+      return { results, lastSuccess }
+    })
+    const registry = outcome.lastSuccess === undefined
+      ? null
+      : await probeRegistry({
+          name: outcome.lastSuccess.entry.name,
+          expectVisible: true,
+          cwd: cwd.value,
+          scannedNames: outcome.lastSuccess.scannedNames,
+          roots: outcome.lastSuccess.roots,
+        })
+    return {
+      status: 200,
+      payload: {
+        ok: true,
+        library: { id: library.id, label: library.label },
+        results: outcome.results,
+        registry,
+      },
+    }
+  }
+  /**
+   * Find one scanned root and entry for a resource request.
+   * @param {string} rootId
+   * @param {string} relPath
+   * @param {string | undefined} cwdValue
+   * @returns {Promise<{ root: import('./roots.js').SkillRoot, entry: import('./scan.js').SkillEntry } | { error: ReturnType<typeof failure> }>}
+   */
+  async function findScannedEntry(rootId, relPath, cwdValue) {
+    const { roots, skills } = await scanSkills({ config, cwd: cwdValue })
+    const root = roots.find(candidate => candidate.id === rootId)
+    if (root === undefined) return { error: failure(404, 'not-found', `Unknown root "${rootId}".`) }
+    const entry = skills.find(candidate => candidate.rootId === rootId && candidate.relPath === relPath)
+    if (entry === undefined) return { error: failure(404, 'not-found', 'No scanned skill exists at this rootId and relPath.') }
+    return { root, entry }
+  }
+
+  /** @param {{ url: URL }} request */
+  async function resourceRoute({ url }) {
+    const rootId = url.searchParams.get('rootId')
+    const relPath = url.searchParams.get('relPath')
+    const file = url.searchParams.get('file')
+    if (rootId === null || rootId === '' || relPath === null || relPath === '' || file === null || file === '') {
+      return failure(400, 'bad-request', 'rootId, relPath, and file are required query parameters.')
+    }
+    const cwd = readCwd(url)
+    if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
+    const located = await findScannedEntry(rootId, relPath, cwd.value)
+    if ('error' in located) return located.error
+    if (located.entry.kind !== 'bundle') return failure(422, 'invalid-path', 'Only bundle skills have resources.')
+    try {
+      const resource = await readBundleResource({
+        root: located.root,
+        relPath,
+        file,
+        maxBytes: config.maxSkillBytes,
+      })
+      return { status: 200, payload: { ok: true, resource } }
+    } catch (error) {
+      return mutationFailure(error)
+    }
+  }
+
+  /** @param {{ url: URL, body: unknown }} request */
+  async function resourceSaveRoute({ url, body }) {
+    if (!isPlainObject(body)) return failure(400, 'bad-request', 'A JSON object body is required.')
+    if (typeof body.rootId !== 'string' || body.rootId === '') return failure(400, 'bad-request', 'rootId is required.')
+    if (typeof body.relPath !== 'string' || body.relPath === '') return failure(400, 'bad-request', 'relPath is required.')
+    if (typeof body.file !== 'string' || body.file === '') return failure(400, 'bad-request', 'file is required.')
+    if (typeof body.content !== 'string') return failure(400, 'bad-request', 'content must be a string.')
+    if (body.expectedSha256 !== undefined && typeof body.expectedSha256 !== 'string') {
+      return failure(400, 'bad-request', 'expectedSha256 must be a string.')
+    }
+    const cwd = readCwd(url, body)
+    if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
+    return serializeMutation(async () => {
+      const located = await findScannedEntry(body.rootId, body.relPath, cwd.value)
+      if ('error' in located) return located.error
+      if (!located.root.writable) return failure(422, 'root-not-writable', `Root "${located.root.label}" is read-only.`)
+      if (located.entry.kind !== 'bundle') return failure(422, 'invalid-path', 'Only bundle skills have resources.')
+      try {
+        const resource = await writeBundleResource({
+          root: located.root,
+          relPath: body.relPath,
+          file: body.file,
+          content: body.content,
+          expectedSha256: typeof body.expectedSha256 === 'string' ? body.expectedSha256 : undefined,
+          maxBytes: config.maxSkillBytes,
+        })
+        return { status: 200, payload: { ok: true, resource } }
+      } catch (error) {
+        return mutationFailure(error)
+      }
+    })
+  }
+
+  /** @param {{ url: URL, body: unknown }} request */
+  async function resourceDeleteRoute({ url, body }) {
+    if (!isPlainObject(body)) return failure(400, 'bad-request', 'A JSON object body is required.')
+    if (typeof body.rootId !== 'string' || body.rootId === '') return failure(400, 'bad-request', 'rootId is required.')
+    if (typeof body.relPath !== 'string' || body.relPath === '') return failure(400, 'bad-request', 'relPath is required.')
+    if (typeof body.file !== 'string' || body.file === '') return failure(400, 'bad-request', 'file is required.')
+    if (body.expectedSha256 !== undefined && typeof body.expectedSha256 !== 'string') {
+      return failure(400, 'bad-request', 'expectedSha256 must be a string.')
+    }
+    const cwd = readCwd(url, body)
+    if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
+    return serializeMutation(async () => {
+      const located = await findScannedEntry(body.rootId, body.relPath, cwd.value)
+      if ('error' in located) return located.error
+      if (!located.root.writable) return failure(422, 'root-not-writable', `Root "${located.root.label}" is read-only.`)
+      if (located.entry.kind !== 'bundle') return failure(422, 'invalid-path', 'Only bundle skills have resources.')
+      try {
+        const removed = await deleteBundleResource({
+          root: located.root,
+          relPath: body.relPath,
+          file: body.file,
+          expectedSha256: typeof body.expectedSha256 === 'string' ? body.expectedSha256 : undefined,
+        })
+        return { status: 200, payload: { ok: true, removed } }
+      } catch (error) {
+        return mutationFailure(error)
+      }
+    })
+  }
+  /** @param {{ url: URL }} request */
+  async function librarySkillRoute({ url }) {
+    const libraryId = url.searchParams.get('libraryId')
+    const relPath = url.searchParams.get('relPath')
+    if (libraryId === null || libraryId === '' || relPath === null || relPath === '') {
+      return failure(400, 'bad-request', 'libraryId and relPath are required query parameters.')
+    }
+    const cwd = readCwd(url)
+    if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
+    const library = config.libraries.find(candidate => candidate.id === libraryId)
+    if (library === undefined) return failure(404, 'library-not-found', `Unknown library "${libraryId}".`)
+    const loaded = await loadLibraryEntry({
+      library,
+      relPath,
+      maxSkillBytes: config.maxSkillBytes,
+    })
+    if (!loaded.ok) {
+      if (loaded.code === 'invalid-library-skill') {
+        return {
+          status: 422,
+          payload: {
+            ok: false,
+            error: { code: loaded.code, message: loaded.message },
+            errors: loaded.errors ?? [],
+          },
+        }
+      }
+      const status = loaded.code === 'not-found' ? 404
+        : loaded.code === 'library-too-large' ? 413
+          : 400
+      return failure(status, loaded.code, loaded.message)
+    }
+    const entry = loaded.entry
+    return {
+      status: 200,
+      payload: {
+        ok: true,
+        library: { id: library.id, label: library.label, relPath },
+        entry: {
+          name: entry.name,
+          description: entry.description,
+          ...entry.whenToUse === undefined ? {} : { whenToUse: entry.whenToUse },
+          modelInvocable: entry.modelInvocable,
+          userInvocable: entry.userInvocable,
+          kind: entry.kind,
+          relPath: entry.relPath,
+          sha256: entry.sha256,
+          ...entry.resourcesDigest === undefined ? {} : { resourcesDigest: entry.resourcesDigest },
+          ...entry.bundle === undefined ? {} : { bundle: entry.bundle },
+          content: entry.content.toString('utf8'),
+        },
+      },
+    }
+  }
+  /** @param {{ url: URL }} request */
+  async function trashRoute({ url }) {
+    const cwd = readCwd(url)
+    if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
+    return { status: 200, payload: { ok: true, entries: await listTrash(config.writableRoot) } }
+  }
+
+  /** @param {{ url: URL, body: unknown }} request */
+  async function restoreRoute({ url, body }) {
+    if (!isPlainObject(body)) return failure(400, 'bad-request', 'A JSON object body is required.')
+    if (typeof body.id !== 'string' || body.id === '') return failure(400, 'bad-request', 'id is required.')
+    if (body.overwrite !== undefined && typeof body.overwrite !== 'boolean') {
+      return failure(400, 'bad-request', 'overwrite must be a boolean.')
+    }
+    if (body.expectedSha256 !== undefined && typeof body.expectedSha256 !== 'string') {
+      return failure(400, 'bad-request', 'expectedSha256 must be a string.')
+    }
+    const cwd = readCwd(url, body)
+    if (cwd.error !== undefined) return failure(400, 'bad-request', cwd.error)
+    const roots = await resolveRoots(config, cwd.value)
+    const root = roots.find(candidate => candidate.writable === true)
+    if (root === undefined) return failure(500, 'internal', 'No writable root is configured.')
+    let restored
+    try {
+      restored = await serializeMutation(() => restoreSkill({
+        root,
+        id: body.id,
+        overwrite: body.overwrite === true,
+        expectedSha256: typeof body.expectedSha256 === 'string' ? body.expectedSha256 : '',
+      }))
+    } catch (error) {
+      return mutationFailure(error)
+    }
+    return { status: 200, payload: { ok: true, restored } }
+  }
   /** @param {{ url: URL }} request */
   async function healthRoute({ url }) {
     const cwd = readCwd(url)
@@ -1259,6 +1579,8 @@ const MUTATION_STATUS = {
   'sha-required': 422,
   'invalid-library-skill': 422,
   'symlink-source': 422,
+  'resource-too-large': 413,
+  'not-text': 422,
   'body-too-large': 413,
   'library-too-large': 413,
   'permission-denied': 500,

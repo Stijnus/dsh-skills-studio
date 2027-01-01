@@ -5,6 +5,51 @@ Entries for releases before 0.2.3 are on the
 
 ## Unreleased
 
+### Added
+
+- **Read-only viewer**: every scanned skill (read-only roots and invalid entries
+  included) opens a **View** card with frontmatter chips, `whenToUse`, all
+  validation errors, path, size, mtime and SHA-256. Oversized reads keep the
+  explicit 413 message.
+- **Effective load resolution**: `/state.resolution` reports duplicate winners,
+  shadowed copies, alias groups, and `servedIds` when the catalog covers the
+  local roots (`null` when coverage is unknown). Rows show Served/Winner/
+  Shadowed/Alias badges, shadowed writable copies get **Delete shadowed copy**,
+  and unknown coverage shows a single host-scope note.
+- **Trash and restore**: deletes, in-place updates, install replacements and
+  restores archive the previous bytes under `<writableRoot>/.skills-studio/trash/`
+  with a manifest and a 50-entry retention cap. New `GET /api/trash` and
+  `POST /api/restore`; restoring over an existing copy needs its expected sha and
+  archives that copy too. The Installed tab adds a **Trash and previous versions**
+  card with conflict confirmation.
+- **Update preview**: new read-only `GET /api/library/skill`; the Update
+  confirmation renders a bounded line diff, flat↔bundle format changes and the
+  list of added/removed/changed resource files before replacing the copy.
+- **Invalid library rows**: `scanLibraries` now emits invalid entries with
+  `status:"invalid"`, `valid:false` and their errors; they are excluded from
+  stats counts and can never be installed. Installed rows render every error.
+- **Bundle metadata and preflight**: scanned bundle entries carry `bundle`
+  `{files, bytes, truncated, skipped:{symlinks,special,hidden}}`; the Available
+  tab shows resource badges and a **Bundle contents** disclosure listing files,
+  sizes, skipped entries and truncation.
+- **Bulk installs**: new `POST /api/install-batch` reuses the per-item install
+  contract inside one serialized mutation (up to 100 items, per-item
+  overwrite/force/expectedSha256) and returns per-item results plus one registry
+  probe. The Available tab adds checkboxes, **Install selected**, **Update all**,
+  and a per-item failure summary.
+- **Toolbar filters and search**: installed and available tabs filter by
+  shadowed/served/invalid/writable, root, library and update status; sort by name
+  or last-modified; search now covers `whenToUse` and root labels; the query
+  persists across tabs. Strings added to both dictionaries.
+- **Bundle resource authoring**: new `GET /api/resource`, `POST /api/resource-save`
+  and `POST /api/resource-delete` read/create/update/delete UTF-8 resources under
+  `references/`, `scripts/`, and `assets/` with containment, symlink, size and
+  binary checks, per-file SHA checks, and `SKILL.md` excluded. The editor adds a
+  **Bundle resources** panel.
+- **Deterministic quality lints**: `validateDraft` adds non-blocking warnings for
+  `empty-body`, `all-invocation-disabled`, `missing-resource` and
+  `unused-resources`, surfaced through `/api/validate` and the editor.
+
 ### Fixed
 
 - Library install/update now compares the bundle shape and a deterministic

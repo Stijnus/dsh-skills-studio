@@ -22,7 +22,14 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { serializeSkillFile } from './frontmatter.js'
 import { recoverInterruptedSwaps } from './recovery.js'
 import { isSafeRelPath, resolveInside } from './roots.js'
-import { hashInstructionFile } from './scan.js'
+import { hashInstructionFile, sha256 } from './scan.js'
+import {
+  moveInstalledEntryToTrash,
+  readTrashEntry,
+  removeTrashEntry,
+  snapshotInstalledEntry,
+  trashTargetPaths,
+} from './trash.js'
 
 /** Raised when a mutation is refused or fails. `code` is a stable API error code. */
 export class MutationError extends Error {
@@ -307,7 +314,7 @@ export async function createSkill({ root, relPath, markdown }) {
  * @returns {Promise<{ path: string, relPath: string }>}
  */
 export async function updateSkill({ root, relPath, markdown, expectedSha256 }) {
-  const { segments } = splitRelPath(relPath)
+  const { segments, fileName } = splitRelPath(relPath)
   await ensureRootDir(root)
   const targetPath = resolveInside(root.path, relPath)
   const info = await lstatExisting(targetPath, 'stat target')
@@ -330,7 +337,25 @@ export async function updateSkill({ root, relPath, markdown, expectedSha256 }) {
     })
   }
   await ensureDirectoryChain(root.path, segments)
-  await atomicWriteFile(targetPath, markdown)
+  const isBundle = segments.length === 1 && fileName === 'SKILL.md'
+  const kind = isBundle ? 'bundle' : 'flat'
+  const name = isBundle ? segments[0] : basename(relPath, '.md')
+  let archived
+  try {
+    archived = await snapshotInstalledEntry({
+      root,
+      entry: { name, relPath, kind, sha256: currentSha },
+      reason: 'update',
+    })
+  } catch (error) {
+    throw wrapFsError(error, 'archive previous skill version')
+  }
+  try {
+    await atomicWriteFile(targetPath, markdown)
+  } catch (error) {
+    await removeTrashEntry(root.path, archived.id).catch(() => {})
+    throw error
+  }
   return { path: targetPath, relPath }
 }
 
@@ -416,21 +441,175 @@ export async function deleteSkill({ root, relPath, expectedSha256 }) {
     }
     await assertSafeBundleTree(bundleDir)
     try {
-      await rm(bundleDir, { recursive: true, force: false })
+      await moveInstalledEntryToTrash({
+        root,
+        entry: { name: segments[0], relPath, kind: 'bundle', sha256: currentSha },
+        reason: 'delete',
+      })
     } catch (error) {
-      throw wrapFsError(error, 'delete bundle directory')
+      throw wrapFsError(error, 'archive deleted bundle')
     }
     return { relPath, name: segments[0] }
+  }
+  const flatName = fileName.endsWith('.md') ? basename(fileName, '.md') : basename(fileName)
+  try {
+    await moveInstalledEntryToTrash({
+      root,
+      entry: { name: flatName, relPath, kind: 'flat', sha256: currentSha },
+      reason: 'delete',
+    })
+  } catch (error) {
+    throw wrapFsError(error, 'archive deleted skill')
+  }
+  return { relPath, name: flatName }
+}
+
+/**
+ * Resolve one bundle resource path under an existing bundle entry.
+ * @param {import('./roots.js').SkillRoot} root
+ * @param {string} relPath instruction relPath of a bundle
+ * @param {string} file bundle-relative resource path
+ * @returns {{ bundleDir: string, targetPath: string, segments: string[] }}
+ */
+function bundleResourceTarget(root, relPath, file) {
+  const { segments, fileName } = splitRelPath(relPath)
+  if (segments.length !== 1 || fileName !== 'SKILL.md') {
+    throw new MutationError('invalid-path', 'Bundle resources belong to a bundle skill entry.')
+  }
+  if (!isSafeRelPath(file)) {
+    throw new MutationError('invalid-path', 'The resource path must be a safe relative path inside the bundle.')
+  }
+  const parts = file.split('/')
+  if (parts.some(part => part.startsWith('.'))) {
+    throw new MutationError('invalid-path', 'The resource path must not contain hidden segments.')
+  }
+  if (parts.length === 1 && parts[0].toLowerCase() === 'skill.md') {
+    throw new MutationError('invalid-path', 'SKILL.md is edited through the instruction editor, not as a resource.')
+  }
+  const bundleDir = resolveInside(root.path, segments[0])
+  const targetPath = resolveInside(bundleDir, file)
+  return { bundleDir, targetPath, segments }
+}
+
+/**
+ * Confirm an existing bundle directory under the root without following symlinks.
+ * @param {string} rootPath
+ * @param {string} bundleDir
+ * @returns {Promise<void>}
+ */
+async function assertExistingBundleDir(rootPath, bundleDir) {
+  await assertContainedPath(rootPath, bundleDir)
+  const info = await lstatExisting(bundleDir, 'stat bundle directory')
+  if (info === undefined || !info.isDirectory()) {
+    throw new MutationError('not-found', 'The bundle directory no longer exists.')
+  }
+}
+
+/**
+ * Read one text resource from a bundle. Refuses binary or too-large files.
+ * @param {{ root: import('./roots.js').SkillRoot, relPath: string, file: string, maxBytes: number }} input
+ * @returns {Promise<{ path: string, size: number, sha256: string, content: string }>}
+ */
+export async function readBundleResource({ root, relPath, file, maxBytes }) {
+  const { bundleDir, targetPath } = bundleResourceTarget(root, relPath, file)
+  await assertExistingBundleDir(root.path, bundleDir)
+  await assertContainedPath(root.path, dirname(targetPath))
+  const info = await lstatExisting(targetPath, 'stat resource')
+  if (info === undefined) throw new MutationError('not-found', 'No bundle resource exists at this path.')
+  if (!info.isFile()) throw new MutationError('invalid-path', 'The bundle resource is not a regular file.')
+  if (info.size > maxBytes) {
+    throw new MutationError('resource-too-large', `Resource is ${info.size} bytes; the limit is ${maxBytes} bytes.`)
+  }
+  let buffer
+  try {
+    buffer = await readFile(targetPath)
+  } catch (error) {
+    if (isAbsent(error)) throw new MutationError('not-found', 'The bundle resource no longer exists.')
+    throw wrapFsError(error, 'read resource')
+  }
+  if (buffer.includes(0)) throw new MutationError('not-text', 'Resource is not UTF-8 text.')
+  return { path: file, size: buffer.length, sha256: sha256(buffer), content: buffer.toString('utf8') }
+}
+
+/**
+ * Create or overwrite one text resource in an existing bundle. Overwrites
+ * require the current file's sha256; creates never clobber.
+ * @param {{ root: import('./roots.js').SkillRoot, relPath: string, file: string, content: string, expectedSha256?: string, maxBytes: number }} input
+ * @returns {Promise<{ path: string, size: number, sha256: string, created: boolean }>}
+ */
+export async function writeBundleResource({ root, relPath, file, content, expectedSha256, maxBytes }) {
+  if (typeof content !== 'string') throw new MutationError('invalid-path', 'Resource content must be a string.')
+  const { bundleDir, targetPath, segments } = bundleResourceTarget(root, relPath, file)
+  const buffer = Buffer.from(content, 'utf8')
+  if (buffer.length > maxBytes) {
+    throw new MutationError('resource-too-large', `Resource is ${buffer.length} bytes; the limit is ${maxBytes} bytes.`)
+  }
+  await ensureRootDir(root)
+  await assertExistingBundleDir(root.path, bundleDir)
+  const fileParts = file.split('/')
+  await ensureDirectoryChain(root.path, [...segments, ...fileParts.slice(0, -1)])
+  const info = await lstatExisting(targetPath, 'stat resource')
+  if (info !== undefined) {
+    if (!info.isFile()) throw new MutationError('invalid-path', 'A non-file occupies this resource path.')
+    if (typeof expectedSha256 !== 'string' || expectedSha256 === '') {
+      throw new MutationError('stale', 'expectedSha256 is required to replace an existing resource.')
+    }
+    let bufferNow
+    try {
+      bufferNow = await readFile(targetPath)
+    } catch (error) {
+      if (isAbsent(error)) throw new MutationError('not-found', 'The bundle resource no longer exists.')
+      throw wrapFsError(error, 'read resource')
+    }
+    if (sha256(bufferNow) !== expectedSha256) {
+      throw new MutationError('stale', 'The resource changed on disk since it was loaded; reload it and try again.', {
+        expected: expectedSha256,
+        actual: sha256(bufferNow),
+      })
+    }
+    await atomicWriteFile(targetPath, buffer)
+    return { path: file, size: buffer.length, sha256: sha256(buffer), created: false }
+  }
+  await atomicCreateFile(targetPath, buffer)
+  return { path: file, size: buffer.length, sha256: sha256(buffer), created: true }
+}
+
+/**
+ * Delete one text resource from a bundle after checking its sha256.
+ * @param {{ root: import('./roots.js').SkillRoot, relPath: string, file: string, expectedSha256?: string }} input
+ * @returns {Promise<{ path: string }>}
+ */
+export async function deleteBundleResource({ root, relPath, file, expectedSha256 }) {
+  const { bundleDir, targetPath } = bundleResourceTarget(root, relPath, file)
+  await ensureRootDir(root)
+  await assertExistingBundleDir(root.path, bundleDir)
+  await assertContainedPath(root.path, dirname(targetPath))
+  const info = await lstatExisting(targetPath, 'stat resource')
+  if (info === undefined || !info.isFile()) throw new MutationError('not-found', 'No bundle resource exists at this path.')
+  if (typeof expectedSha256 !== 'string' || expectedSha256 === '') {
+    throw new MutationError('stale', 'expectedSha256 is required to delete a resource.')
+  }
+  let currentSha
+  try {
+    currentSha = await hashInstructionFile(targetPath)
+  } catch (error) {
+    if (isAbsent(error)) throw new MutationError('not-found', 'The bundle resource no longer exists.')
+    throw wrapFsError(error, 'read resource')
+  }
+  if (currentSha !== expectedSha256) {
+    throw new MutationError('stale', 'The resource changed on disk since it was loaded; reload it and try again.', {
+      expected: expectedSha256,
+      actual: currentSha,
+    })
   }
   try {
     await unlink(targetPath)
   } catch (error) {
-    if (isAbsent(error)) throw new MutationError('not-found', 'This skill no longer exists on disk.')
-    throw wrapFsError(error, 'delete skill file')
+    if (isAbsent(error)) throw new MutationError('not-found', 'The bundle resource no longer exists.')
+    throw wrapFsError(error, 'delete resource')
   }
-  return { relPath, name: fileName.endsWith('.md') ? basename(fileName, '.md') : basename(fileName) }
+  return { path: file }
 }
-
 /**
  * Copy a library bundle's resource files into a destination directory, bounded
  * in file count and bytes. The top-level `SKILL.md` is handled by the caller so
@@ -655,29 +834,143 @@ async function replaceInstalledSkill({ root, source, installed, expectedSha256 }
     }
   }
 
+  const archive = async () => {
+    try {
+      return await snapshotInstalledEntry({ root, entry: installed, reason: 'install-update' })
+    } catch (error) {
+      throw wrapFsError(error, 'archive previous skill version')
+    }
+  }
+
   if (!newIsBundle) {
     if (sameKind) {
-      await atomicWriteFile(newTargetPath, source.content)
+      const archived = await archive()
+      try {
+        await atomicWriteFile(newTargetPath, source.content)
+      } catch (error) {
+        await removeTrashEntry(root.path, archived.id).catch(() => {})
+        throw error
+      }
       return { relPath: newRelPath, kind: 'flat', path: newTargetPath }
     }
-    const tempFile = await writeTempFileBeside(newTargetPath, source.content)
+    const archived = await archive()
+    let tempFile
     try {
+      tempFile = await writeTempFileBeside(newTargetPath, source.content)
       await swapInstalledPath({ oldPath, newPath, tempPath: tempFile })
     } catch (error) {
-      await unlink(tempFile).catch(() => {})
+      if (tempFile !== undefined) await unlink(tempFile).catch(() => {})
+      await removeTrashEntry(root.path, archived.id).catch(() => {})
       throw error
     }
     return { relPath: newRelPath, kind: 'flat', path: newTargetPath }
   }
 
-  const tempDir = await writeTempBundle(newPath, source, root.path)
+  const archived = await archive()
+  let tempDir
   try {
+    tempDir = await writeTempBundle(newPath, source, root.path)
     await swapInstalledPath({ oldPath, newPath, tempPath: tempDir })
   } catch (error) {
-    await rm(tempDir, { recursive: true, force: true }).catch(() => {})
+    if (tempDir !== undefined) await rm(tempDir, { recursive: true, force: true }).catch(() => {})
+    await removeTrashEntry(root.path, archived.id).catch(() => {})
     throw error
   }
   return { relPath: newRelPath, kind: 'bundle', path: newTargetPath }
+}
+/**
+ * Restore one trashed skill entry. Restores only when the target is absent,
+ * unless `overwrite` is true and the current instruction file still has the
+ * caller's expected sha256.
+ * @param {object} input
+ * @param {import('./roots.js').SkillRoot} input.root writable root
+ * @param {string} input.id trash entry id
+ * @param {boolean} [input.overwrite] allow replacing an existing target
+ * @param {string} [input.expectedSha256] sha of the current target when overwriting
+ * @returns {Promise<{ relPath: string, name: string, kind: 'bundle'|'flat' }>}
+ */
+export async function restoreSkill({ root, id, overwrite = false, expectedSha256 }) {
+  await ensureRootDir(root)
+  const found = await readTrashEntry(root.path, id)
+  if (found === undefined) throw new MutationError('not-found', 'No trash entry exists for this id.')
+  const { manifest, payloadPath } = found
+  if (typeof manifest.relPath !== 'string' || !isSafeRelPath(manifest.relPath)) {
+    throw new MutationError('invalid-path', 'The trash entry has an unsafe relPath.')
+  }
+  const manifestKind = manifest.kind === 'bundle' ? 'bundle' : 'flat'
+  const { instructionPath, targetPath } = trashTargetPaths(root.path, { relPath: manifest.relPath, kind: manifestKind })
+  const targetInfo = await lstatExisting(targetPath, 'stat restore target')
+  let displacedPath
+  if (targetInfo !== undefined) {
+    if (overwrite !== true) {
+      throw new MutationError('target-exists', `A skill already exists at "${manifest.relPath}"; replace it to restore this copy.`)
+    }
+    if (typeof expectedSha256 !== 'string' || expectedSha256 === '') {
+      throw new MutationError('stale', 'expectedSha256 is required to overwrite a skill during restore.')
+    }
+    if (manifestKind === 'bundle') {
+      if (!targetInfo.isDirectory()) throw new MutationError('target-exists', 'The current target is not a bundle directory.')
+      await assertSafeBundleTree(targetPath)
+    } else if (!targetInfo.isFile()) {
+      throw new MutationError('target-exists', 'The current target is not a regular file.')
+    }
+    const instructionInfo = await lstatExisting(instructionPath, 'stat current instruction')
+    if (instructionInfo === undefined || !instructionInfo.isFile()) {
+      throw new MutationError('not-found', 'The current skill instruction file is missing.')
+    }
+    let currentSha
+    try {
+      currentSha = await hashInstructionFile(instructionPath)
+    } catch (error) {
+      if (isAbsent(error)) throw new MutationError('not-found', 'The current skill instruction file is missing.')
+      throw wrapFsError(error, 'read current instruction file')
+    }
+    if (currentSha !== expectedSha256) {
+      throw new MutationError('stale', 'The current skill changed on disk since it was read; refresh and try again.', {
+        expected: expectedSha256,
+        actual: currentSha,
+      })
+    }
+    // Keep the copy being replaced recoverable: snapshot it into the trash so
+    // a restore that overwrites can itself be undone.
+    try {
+      await snapshotInstalledEntry({
+        root,
+        entry: {
+          name: String(manifest.name || basename(instructionPath, '.md')),
+          relPath: manifest.relPath,
+          kind: manifestKind,
+          sha256: currentSha,
+        },
+        reason: 'update',
+      })
+    } catch (error) {
+      throw wrapFsError(error, 'archive current skill before restore')
+    }
+    displacedPath = join(dirname(targetPath), `.${basename(targetPath)}.restore-old-${randomBytes(6).toString('hex')}`)
+    try {
+      await rename(targetPath, displacedPath)
+    } catch (error) {
+      throw wrapFsError(error, 'replace skill for restore')
+    }
+  }
+  try {
+    const payloadInfo = await lstat(payloadPath)
+    if (manifestKind === 'bundle' && !payloadInfo.isDirectory()) {
+      throw new MutationError('invalid-path', 'Trash payload is not a bundle directory.')
+    }
+    if (manifestKind === 'flat' && !payloadInfo.isFile()) {
+      throw new MutationError('invalid-path', 'Trash payload is not a regular file.')
+    }
+    if (manifestKind === 'bundle') await assertSafeBundleTree(payloadPath)
+    await rename(payloadPath, targetPath)
+  } catch (error) {
+    if (displacedPath !== undefined) await rename(displacedPath, targetPath).catch(() => {})
+    throw error instanceof MutationError ? error : wrapFsError(error, 'restore skill')
+  }
+  if (displacedPath !== undefined) await rm(displacedPath, { recursive: true, force: true }).catch(() => {})
+  await removeTrashEntry(root.path, id).catch(() => {})
+  return { relPath: manifest.relPath, name: String(manifest.name || ''), kind: manifestKind }
 }
 /**
  * Install (or update) one library skill into the writable root.

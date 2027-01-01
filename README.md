@@ -15,11 +15,33 @@ configured root; no model calls, no shell, no network.
 
 - **Installed** — every skill discovered in the local DSH skill roots, grouped
   per root and sorted by rank. Rows show name, description, bundle vs flat,
-  invocation flags, rank and shadowing. Entries in the writable root get
-  **Edit** and **Delete**; read-only roots get a **Read-only** tag.
+  invocation flags, rank, Served/Winner/Shadowed/Alias badges and every
+  validation error. Every row opens a read-only **View**; writable rows get
+  **Edit** and **Delete**, and shadowed writable copies get **Delete shadowed
+  copy**. Toolbar controls filter by shadowed, served, invalid, writable or
+  root, sort by name or last-modified, and search name, description,
+  `whenToUse` and root labels.
 - **Available** — skills from configured skill-pack **libraries** with
-  **Install**, **Update** and **Installed** status, plus read-only skills that
-  plugin bundles contribute to the live registry under **From plugins**.
+  **Install**, **Update**, **Installed** and **invalid** status, plus read-only
+  skills that plugin bundles contribute to the live registry under **From
+  plugins**. Invalid entries show their errors and cannot be installed.
+  Checkboxes drive **Install selected** and **Update all** through one batch
+  request with per-item results.
+- **Update preview** — the Update confirmation shows a bounded line diff, flat/
+  bundle format changes, and which resource files are added, removed or changed
+  before the installed copy is replaced.
+- **Reversible changes** — deletes, in-place updates, install replacements and
+  restores archive the previous bytes under `.skills-studio/trash/` (50-entry
+  cap). **Trash and previous versions** restores a copy when absent, or
+  replaces the current copy after a sha check and archives that copy too.
+- **Bundle contents** — a **Bundle contents** disclosure lists the files, byte
+  size, skipped symlinks/hidden/special files and truncation flag of a bundle
+  before install.
+- **Bundle resources** — the edit form lists, reads, edits, creates and deletes
+  text resources under `references/`, `scripts/` and `assets/` with per-file
+  sha checks; `SKILL.md` stays exclusive to the instruction editor.
+- **Quality lints** — deterministic warnings for empty bodies, disabled
+  invocation, missing resource references and unused bundle resources.
 - **Add / Edit** — a real form for name, description, when-to-use, invocation
   flags and body. It writes `<root>/<name>/SKILL.md` or `<root>/<name>.md`
   atomically with `expectedSha256`, so an external edit is never silently
@@ -147,15 +169,24 @@ back to defaults.
 ## Usage
 
 1. Open **Settings → Skills**.
-2. The stat strip counts **Installed**, **Available** and **Conflicts**. Search
-   filters by name and description; the segmented control switches between
-   **Installed** and **Available**.
-3. On **Installed**, use **Edit** or **Delete** on a writable row; **Delete**
-   confirms in place before removing the file.
-4. On **Available**, use **Install** on a library skill, or **Update** to replace
-   the installed copy after a confirmation.
-5. Use **Add skill** to open the editor. Nothing is written until **Save**
-   succeeds; validation runs as you type.
+2. The stat strip counts **Installed**, **Available** and **Conflicts**. The
+   search box matches name, description, `whenToUse` and root labels; the
+   segmented control switches between **Installed** and **Available**. Each
+   tab has its own filter and sort controls.
+3. On **Installed**, **View** opens any skill read-only (including read-only
+   roots and invalid entries). Use **Edit** or **Delete** on a writable row;
+   **Delete** confirms in place before moving the entry to the trash.
+4. Open **Trash and previous versions** to restore a deleted or replaced copy.
+   If the same path still exists, the restore asks before replacing it and
+   archives the current copy first.
+5. On **Available**, use **Install** on a library skill, or **Update** to preview
+   the diff and then replace the installed copy. Select checkboxes to **Install
+   selected**, or use **Update all** to update every outdated entry in one
+   batch.
+6. In **Bundle contents**, review the files a bundle ships before installing.
+7. Use **Add skill** to open the editor. Nothing is written until **Save**
+   succeeds; validation runs as you type. On bundle edits, the **Bundle
+   resources** panel edits resource files with the same sha protection.
 
 The page is one settings section, not a dialog. Groups carry an eyebrow label
 per root, and each row shows a monogram tile, a two-line description and small
@@ -193,12 +224,19 @@ unauthenticated endpoint.
 
 | Method + path | Purpose |
 |---|---|
-| `GET /state?cwd=` | Roots, installed skills, libraries with installed/update/available status, live registry catalog, conflicts, stats |
+| `GET /state?cwd=` | Roots, installed skills, libraries with installed/update/available/invalid status, live registry catalog, conflicts, effective resolution (`resolution`), trash (`trash`), stats |
 | `GET /skill?rootId=&relPath=` | One skill with its full instruction text |
 | `POST /validate` | Dry-run field validation plus conflicts and warnings for a create/update draft. A well-formed but invalid draft answers `200` with `ok:false` |
 | `POST /save` | Create or update, with an atomic write, optimistic sha and the registry visibility probe |
 | `POST /delete` | Remove an entry from a writable root (expected sha required) |
 | `POST /install` | Copy a library skill into the writable root (update requires `overwrite` plus expected sha) |
+| `POST /install-batch` | Install/update up to 100 library entries in one serialized mutation with per-item results |
+| `GET /library/skill?libraryId=&relPath=` | Read-only library entry: content, bundle metadata and resource digest |
+| `GET /trash` | Trash manifests for the writable root, newest first |
+| `POST /restore` | Restore a trash entry; replacing an existing copy needs `overwrite` plus its expected sha |
+| `GET /resource?rootId=&relPath=&file=` | Read one bundle resource (text only, bounded) |
+| `POST /resource-save` | Create or update a bundle resource (existing files need `expectedSha256`) |
+| `POST /resource-delete` | Delete a bundle resource after the expected sha matches |
 | `GET /health` | Liveness, state version and resolved roots (session required) |
 
 Mutating routes are guarded before the body is read: they require the shipped
@@ -284,7 +322,7 @@ being flat files, the aliases need their own library entry.
 
 ## Verification
 
-- Host logic: `node --test` → 136 tests, no dependencies, temp dirs only.
+- Host and client logic: `node --test` → 152 tests, no dependencies, temp dirs only.
 - Session authentication (0.2.4): verified on a scratch `dsh web` instance and
   a real Chrome page — an unauthenticated POST gets `401 session-required` with
   no file written, a token-exchanged cookie saves and deletes, and a cookie
@@ -297,11 +335,13 @@ being flat files, the aliases need their own library entry.
   dark), and live desktop delivery with HMR and no restart. The 0.2.0 rename
   changes identifiers only and was re-checked with unit and syntax tests
   (105/105), not re-run through the E2E harnesses.
-- Current browser regression (2027-01-01): `verify/e2e-ui-regression.cjs` → **14/14**
-  assertions in real Chrome against scratch `dsh web` instances, covering the current
-  Installed/Available UI, stale-save **Reload from disk**, focus restoration after
-  cancelling delete/update confirmations, add/delete/update/install, search-empty with
-  and without libraries, and clean console/page errors. Evidence:
+- Current browser regression (2027-01-01): `verify/e2e-ui-regression.cjs` → **22/22**
+  assertions in real Chrome against scratch `dsh web` instances, covering the
+  read-only/invalid viewer, resolution badges and filters, sort and search, bundle
+  contents preflight, resource authoring, trash/restore, update diff preview,
+  **Update all** and selected batch installs, stale-save **Reload from disk**,
+  focus restoration, add/delete/update/install, search-empty with and without
+  libraries, and clean console/page errors. Evidence:
   [`verify/raw/e2e-ui-regression-final.json`](verify/raw/e2e-ui-regression-final.json).
 - Baseline audit: [SKILLS-AUDIT.md](https://github.com/Stijnus/dsh-skills-studio/blob/main/SKILLS-AUDIT.md).
 - Feature proposals: [FEATURE-IDEAS.md](FEATURE-IDEAS.md).
@@ -325,7 +365,7 @@ and runs the tests before publishing.
 
 ## Feature ideas
 
-See [FEATURE-IDEAS.md](FEATURE-IDEAS.md) for the prioritized list of proposed features.
+The ten prioritized proposals in [FEATURE-IDEAS.md](FEATURE-IDEAS.md) are implemented; the document records the status of each.
 
 ## Uninstall
 

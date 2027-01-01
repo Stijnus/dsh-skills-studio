@@ -299,3 +299,35 @@ editor stale-reload + focus restoration, and root/scanning fixes.
 - The historical 0.1.1 `e2e-ui.cjs` 28-assertion fixture was not re-run: it expects the
   old 49-skill catalog with a `plugin-only` provider. The fixture-focused harness above is
   the current-browser rerun; zh locale rendering was not re-exercised.
+
+## Feature roadmap addendum — 2027-01-01
+
+All ten `FEATURE-IDEAS.md` items were implemented and verified on a scratch
+`dsh web` profile with the local plugin linked.
+
+- `npm run check` clean; `node --test` → **152/152** tests (no dependencies, temp
+  dirs only). New `test/features.test.js` covers trash/restore (including archive
+  on overwrite and pruning), resource read/save/create/delete with stale-sha,
+  traversal, binary, size and read-only refusals, library detail + invalid rows,
+  batch installs with per-item force/overwrite, resolution winners/alias groups/
+  served coverage, bundle metadata and quality lints. `test/client.test.js` adds
+  extraction tests for `diffLines`, resolution maps, search/filters, size
+  formatting, `resourceChanges`, and wiring of the new routes.
+- Browser E2E: [`verify/e2e-ui-regression.cjs`](verify/e2e-ui-regression.cjs) →
+  **22/22** assertions in real headless Chrome against scratch `dsh web` instances.
+  - Fixture: writable `e2e-alpha` (bundle, `whenToUse`, resource), `e2e-beta`
+    (flat), `e2e-gamma` (bundle + `references/doc.md`), `e2e-broken.md` (invalid),
+    `lib-update`; read-only `e2e-readonly` (with `whenToUse`) and a duplicate
+    `e2e-alpha`; library `e2e-library` with `lib-new` (resource + `whenToUse`),
+    `lib-update` (new body + resource) and `lib-bad` (invalid).
+  - Assertions cover the read-only and invalid viewer, installed inventory/stats,
+    filters + root filter + sort + `whenToUse`/root-label search, the bundle
+    resources panel (save/create/delete), stale-save Reload from disk, focus
+    restoration, add/delete, trash restore, invalid library row, bundle contents
+    preflight, available filters/search, update diff preview (text + resources),
+    Update all and selected installs through `install-batch`, search-empty with and
+    without libraries, and clean console/page errors.
+  - Evidence: [`verify/raw/e2e-ui-regression-final.json`](verify/raw/e2e-ui-regression-final.json)
+    and screenshots `ui-regression-{installed,viewer,resources,trash,bundle-details,
+    update-diff,available,stale-reload}.png` in `verify/screenshots/`.
+- Scratch servers, profile directories and fixtures were removed after the run.

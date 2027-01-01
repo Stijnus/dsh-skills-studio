@@ -1,10 +1,10 @@
 {
   "tool": "e2e-ui-regression.cjs",
-  "startedAt": "2027-01-01T11:40:34.597Z",
-  "url": "http://127.0.0.1:60779/?token=...",
+  "startedAt": "2027-01-01T12:19:51.081Z",
+  "url": "http://127.0.0.1:63245/?token=...",
   "summary": {
-    "total": 14,
-    "passed": 14,
+    "total": 22,
+    "passed": 22,
     "failed": 0
   },
   "results": [
@@ -13,41 +13,134 @@
       "expected": {
         "names": [
           "e2e-alpha",
+          "e2e-alpha",
           "e2e-beta",
+          "e2e-broken",
           "e2e-gamma",
           "e2e-readonly",
           "lib-update"
         ],
-        "readonlyTags": 1,
-        "editButtons": 4,
-        "deleteButtons": 4
+        "readonlyTags": 2,
+        "editButtons": 5,
+        "deleteButtons": 6,
+        "viewButtons": 7,
+        "shadowedRows": 1,
+        "invalidRows": 1
       },
       "observed": {
         "installedNames": [
           "e2e-alpha",
+          "e2e-alpha",
           "e2e-beta",
+          "e2e-broken",
           "e2e-gamma",
           "e2e-readonly",
           "lib-update"
         ],
-        "readonlyTags": 1,
-        "editButtons": 4,
-        "deleteButtons": 4
+        "readonlyTags": 2,
+        "editButtons": 5,
+        "deleteButtons": 6,
+        "viewButtons": 7,
+        "shadowedRows": 1,
+        "invalidRows": 1
       },
       "pass": true
     },
     {
       "id": "stats-strip",
       "expected": {
-        "installed": "5",
-        "conflicts": "0"
+        "installed": "7",
+        "available": "5",
+        "conflicts": "1"
       },
       "observed": {
         "stats": [
+          "7",
           "5",
-          "5",
-          "0"
+          "1"
         ]
+      },
+      "pass": true
+    },
+    {
+      "id": "read-only-viewer",
+      "expected": {
+        "valid": true,
+        "invalid": true
+      },
+      "observed": {
+        "validViewerOk": true,
+        "invalidViewerOk": true,
+        "validSample": "SKILL DETAILS\n\ne2e-readonly\n\ne2e-readonly/SKILL.md\n\nClose\nbundle\nmodel\nuser\nreadonly-skills\nrank 300\n\nRead-only view. Ed",
+        "invalidSample": "SKILL DETAILS\n\ne2e-broken\n\ne2e-broken.md\n\nClose\nflat\nmodel\nuser\nUser (.agents)\nrank 500\n\nThis skill has validation error"
+      },
+      "pass": true
+    },
+    {
+      "id": "installed-filters-sort-search",
+      "expected": {
+        "filterOptions": [
+          "All",
+          "Shadowed",
+          "Invalid",
+          "Writable"
+        ],
+        "shadowed": [
+          "e2e-alpha"
+        ],
+        "invalid": [
+          "e2e-broken"
+        ],
+        "writable": 5,
+        "rootRows": 2,
+        "whenRows": [
+          "e2e-alpha"
+        ],
+        "rootLabelRows": 2,
+        "sorted": 7
+      },
+      "observed": {
+        "filterOptions": [
+          "All",
+          "Shadowed",
+          "Invalid",
+          "Writable"
+        ],
+        "shadowed": [
+          "e2e-alpha"
+        ],
+        "invalid": [
+          "e2e-broken"
+        ],
+        "writableCount": 5,
+        "rootRows": [
+          "e2e-alpha",
+          "e2e-readonly"
+        ],
+        "whenRows": [
+          "e2e-alpha"
+        ],
+        "rootLabelRows": [
+          "e2e-alpha",
+          "e2e-readonly"
+        ],
+        "sortedCount": 7
+      },
+      "pass": true
+    },
+    {
+      "id": "resources-panel-save-create-delete",
+      "expected": {
+        "listed": true,
+        "saved": true,
+        "created": true,
+        "deleted": true
+      },
+      "observed": {
+        "listed": true,
+        "saved": true,
+        "createdOnDisk": true,
+        "deletedOnDisk": true
       },
       "pass": true
     },
@@ -112,25 +205,104 @@
       "pass": true
     },
     {
+      "id": "trash-restore-deleted-skill",
+      "expected": {
+        "trashVisible": true,
+        "rowBack": true,
+        "diskBack": true
+      },
+      "observed": {
+        "trashVisible": true,
+        "rowBack": true,
+        "diskBack": true
+      },
+      "pass": true
+    },
+    {
       "id": "available-library-and-plugins",
       "expected": {
         "rows": [
+          "lib-bad",
           "lib-new",
           "lib-update"
         ],
         "install": 1,
         "update": 1,
+        "invalid": 1,
+        "invalidInstall": 0,
         "fromPlugins": true
       },
       "observed": {
         "libRows": [
+          "lib-bad",
           "lib-new",
           "lib-update"
         ],
         "installLibNew": 1,
         "updateLibUpdate": 1,
+        "invalidCount": 1,
+        "invalidText": "L\nlib-bad\nINVALID\n\nNo description.\n\nbundle\nBundle contents · 0 files · 0 B\n\nSkil",
+        "invalidInstall": 0,
+        "invalidCheckbox": 0,
         "catalogGroups": 1,
         "catalogText": "From plugins\n\nSkills served by installed plugins — read-only here.\n\n3 skills\nO\noffice\n\nCreate, read, edit, and validate "
+      },
+      "pass": true
+    },
+    {
+      "id": "bundle-contents-preflight",
+      "expected": {
+        "listed": true,
+        "resource": true,
+        "trustNote": true
+      },
+      "observed": {
+        "detailsVisible": true,
+        "sample": "Bundle contents · 1 files · 21 B\nreferences/notes.md\n21 B\n\nOnly regular files are installed. Symlinks, hidden files, and special files are s"
+      },
+      "pass": true
+    },
+    {
+      "id": "available-filters",
+      "expected": {
+        "updates": [
+          "lib-update"
+        ],
+        "invalid": [
+          "lib-bad"
+        ],
+        "installable": [
+          "lib-new"
+        ],
+        "libraryFilter": true,
+        "rows": 3
+      },
+      "observed": {
+        "updateRows": [
+          "lib-update"
+        ],
+        "invalidFilterRows": [
+          "lib-bad"
+        ],
+        "installableRows": [
+          "lib-new"
+        ],
+        "libraryFilterCount": 1,
+        "filteredRows": 3
+      },
+      "pass": true
+    },
+    {
+      "id": "available-search-when-to-use",
+      "expected": {
+        "rows": [
+          "lib-new"
+        ]
+      },
+      "observed": {
+        "rows": [
+          "lib-new"
+        ]
       },
       "pass": true
     },
@@ -141,6 +313,18 @@
       },
       "observed": {
         "found": true
+      },
+      "pass": true
+    },
+    {
+      "id": "update-diff-preview",
+      "expected": {
+        "title": true,
+        "newBody": true,
+        "resourceChanges": true
+      },
+      "observed": {
+        "sample": "Changes in this update\n\n4 added, 2 removed\nResource files change in this update.\n1\n \n---\n2\n \nname: lib-update\n3\n-\ndescription: \"Installed copy of the update fixture.\"\n3\n+\ndescription: \"Library update "
       },
       "pass": true
     },
@@ -158,23 +342,28 @@
       "id": "update-installed-skill",
       "expected": {
         "status": 200,
-        "updateButtonGone": true
+        "updateButtonGone": true,
+        "batch": true
       },
       "observed": {
         "status": 200,
         "updateGone": true,
-        "updatedText": "L\nlib-update\nINSTALLED\n\nLibrary update fixture drives the update button.\n\nbundle"
+        "bulkResult": "Installed 1 of 1.\n\ninstalled\nlib-update/SKILL.md"
       },
       "pass": true
     },
     {
       "id": "install-library-skill",
       "expected": {
+        "status": 200,
         "installed": true,
-        "disk": true
+        "disk": true,
+        "batch": true
       },
       "observed": {
+        "status": 200,
         "text": "L\nlib-new\nINSTALLED\n\nFresh library entry ready to install from the page.\n\nbundle",
+        "bulk": "Installed 1 of 1.\n\ninstalled\nlib-new/SKILL.md",
         "disk": true
       },
       "pass": true
@@ -186,7 +375,7 @@
       },
       "observed": {
         "found": true,
-        "text": "AGENT SKILLS\n\nSkills\n\nInstall, add, edit, and validate the skills agents can load.\n\nRefresh\nAdd skill\n0\nINSTALLED\n3\nAVAILABLE\n0\nCONFLICTS\nInstalled\nAvailable\n\nN",
+        "text": "AGENT SKILLS\n\nSkills\n\nInstall, add, edit, and validate the skills agents can load.\n\nRefresh\nAdd skill\n0\nINSTALLED\n3\nAVAILABLE\n0\nCONFLICTS\nInstalled\nAvailable\nSH",
         "pageErrors": []
       },
       "pass": true
@@ -212,6 +401,56 @@
   ],
   "pageErrors": [],
   "apiLog": [
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/skill?rootId=custom-1&relPath=e2e-readonly%2FSKILL.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/skill?rootId=user-agents&relPath=e2e-broken.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/skill?rootId=user-agents&relPath=e2e-gamma%2FSKILL.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/resource?rootId=user-agents&relPath=e2e-gamma%2FSKILL.md&file=references%2Fdoc.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/resource-save?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/resource-save?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/resource-delete?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
     {
       "method": "GET",
       "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
@@ -264,7 +503,27 @@
     },
     {
       "method": "POST",
-      "url": "/skills-studio/api/install?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "url": "/skills-studio/api/restore?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/state?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/library/skill?libraryId=e2e-library&relPath=lib-update%2FSKILL.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/skills-studio/api/skill?rootId=user-agents&relPath=lib-update%2FSKILL.md&cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/skills-studio/api/install-batch?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
       "status": 200
     },
     {
@@ -274,7 +533,7 @@
     },
     {
       "method": "POST",
-      "url": "/skills-studio/api/install?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
+      "url": "/skills-studio/api/install-batch?cwd=%2FUsers%2Fstijnus%2FDocuments%2FDocuments%20-%20Stijn%E2%80%99s%20MacBook%20Air%2Fdeepseek-harness%2Fdefault-workspace",
       "status": 200
     },
     {

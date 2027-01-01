@@ -63,6 +63,7 @@ export const STATE_VERSION = 1
  * @property {boolean} writable
  * @property {string} sha256 instruction-file content hash
  * @property {string} [resourcesDigest] hash of bundle resources other than SKILL.md
+ * @property {{ files: { path: string, size: number, sha256: string }[], bytes: number, truncated: boolean, skipped: { symlinks: number, special: number, hidden: number } }} [bundle] bundle resource manifest
  * @property {number} size byte size
  * @property {string} updatedAt ISO modification time
  * @property {boolean} valid
@@ -108,24 +109,27 @@ export async function hashInstructionFile(path) {
 }
 
 /**
- * Deterministic digest of one bundle's resource files (everything except the
- * top-level SKILL.md, dot entries, symlinks, and special files), bounded like
- * the install copy. Used to notice library resource updates that leave the
- * instruction file unchanged.
+ * Build deterministic metadata for one bundle's resource files (everything
+ * except the top-level SKILL.md, dot entries, symlinks, and special files),
+ * bounded like the install copy. Used for update detection, diff previews,
+ * bundle inspection, and resource lints.
  * @param {string} bundleDir
- * @returns {Promise<string>}
+ * @returns {Promise<{ digest: string, files: { path: string, size: number, sha256: string }[], bytes: number, truncated: boolean, skipped: { symlinks: number, special: number, hidden: number } }>}
  */
-async function bundleResourcesDigest(bundleDir) {
-  /** @type {string[]} */
-  const entries = []
-  let files = 0
+async function bundleManifest(bundleDir) {
+  /** @type {{ path: string, size: number, sha256: string }[]} */
+  const files = []
+  let fileCount = 0
   let bytes = 0
-  let tooLarge = false
+  let truncated = false
+  let skippedSymlinks = 0
+  let skippedSpecial = 0
+  let skippedHidden = 0
   /** @param {string} dir @param {string} prefix @param {number} depth */
   async function walk(dir, prefix, depth) {
-    if (tooLarge) return
+    if (truncated) return
     if (depth >= RESOURCE_DIGEST_MAX_DEPTH) {
-      tooLarge = true
+      truncated = true
       return
     }
     let dirents
@@ -136,8 +140,11 @@ async function bundleResourcesDigest(bundleDir) {
     }
     dirents.sort((left, right) => codepointCompare(left.name, right.name))
     for (const dirent of dirents) {
-      if (tooLarge) return
-      if (dirent.name.startsWith('.')) continue
+      if (truncated) return
+      if (dirent.name.startsWith('.')) {
+        skippedHidden += 1
+        continue
+      }
       if (depth === 0 && dirent.name === 'SKILL.md') continue
       const full = join(dir, dirent.name)
       const rel = prefix === '' ? dirent.name : `${prefix}/${dirent.name}`
@@ -147,16 +154,22 @@ async function bundleResourcesDigest(bundleDir) {
       } catch {
         continue
       }
-      if (info.isSymbolicLink()) continue
+      if (info.isSymbolicLink()) {
+        skippedSymlinks += 1
+        continue
+      }
       if (info.isDirectory()) {
         await walk(full, rel, depth + 1)
         continue
       }
-      if (!info.isFile()) continue
-      files += 1
+      if (!info.isFile()) {
+        skippedSpecial += 1
+        continue
+      }
+      fileCount += 1
       bytes += info.size
-      if (files > RESOURCE_DIGEST_MAX_FILES || bytes > RESOURCE_DIGEST_MAX_BYTES) {
-        tooLarge = true
+      if (fileCount > RESOURCE_DIGEST_MAX_FILES || bytes > RESOURCE_DIGEST_MAX_BYTES) {
+        truncated = true
         return
       }
       let hash
@@ -165,13 +178,21 @@ async function bundleResourcesDigest(bundleDir) {
       } catch {
         continue
       }
-      entries.push(`${rel}\u0000${info.size}\u0000${hash}`)
+      files.push({ path: rel, size: info.size, sha256: hash })
     }
   }
   await walk(bundleDir, '', 0)
-  if (tooLarge) entries.push('\u0001too-large')
-  entries.sort()
-  return sha256(entries.join('\n'))
+  files.sort((left, right) => codepointCompare(left.path, right.path))
+  const digestEntries = files.map(file => `${file.path}\u0000${file.size}\u0000${file.sha256}`)
+  if (truncated) digestEntries.push('\u0001too-large')
+  digestEntries.sort()
+  return {
+    digest: sha256(digestEntries.join('\n')),
+    files,
+    bytes,
+    truncated,
+    skipped: { symlinks: skippedSymlinks, special: skippedSpecial, hidden: skippedHidden },
+  }
 }
 
 /**
@@ -319,11 +340,20 @@ async function readEntry({ root, entryName, kind, filePath, config }) {
     ? tooLargeAnalysis(fileStat.size)
     : analyzeFrontmatter(buffer.toString('utf8'), entryName)
   let resourcesDigest
+  let bundle
   if (kind === 'bundle') {
     try {
-      resourcesDigest = await bundleResourcesDigest(dirname(filePath))
+      const manifest = await bundleManifest(dirname(filePath))
+      resourcesDigest = manifest.digest
+      bundle = {
+        files: manifest.files,
+        bytes: manifest.bytes,
+        truncated: manifest.truncated,
+        skipped: manifest.skipped,
+      }
     } catch {
       resourcesDigest = undefined
+      bundle = undefined
     }
   }
 
@@ -345,6 +375,7 @@ async function readEntry({ root, entryName, kind, filePath, config }) {
     writable: root.writable,
     sha256: contentSha,
     ...resourcesDigest === undefined ? {} : { resourcesDigest },
+    ...bundle === undefined ? {} : { bundle },
     size: buffer === undefined ? fileStat.size : buffer.length,
     updatedAt: fileStat.mtime.toISOString(),
     valid: analyzed.valid,
@@ -586,11 +617,20 @@ export async function loadLibraryEntry({ library, relPath, maxSkillBytes }) {
   }
   const bundleDir = kind === 'bundle' ? resolveInside(library.path, parts[0]) : undefined
   let resourcesDigest
+  let bundle
   if (bundleDir !== undefined) {
     try {
-      resourcesDigest = await bundleResourcesDigest(bundleDir)
+      const manifest = await bundleManifest(bundleDir)
+      resourcesDigest = manifest.digest
+      bundle = {
+        files: manifest.files,
+        bytes: manifest.bytes,
+        truncated: manifest.truncated,
+        skipped: manifest.skipped,
+      }
     } catch {
       resourcesDigest = undefined
+      bundle = undefined
     }
   }
   return {
@@ -606,6 +646,7 @@ export async function loadLibraryEntry({ library, relPath, maxSkillBytes }) {
       relPath,
       sha256: sha256(buffer),
       ...resourcesDigest === undefined ? {} : { resourcesDigest },
+      ...bundle === undefined ? {} : { bundle },
       content: buffer,
       ...bundleDir === undefined ? {} : { bundleDir },
       path: absolutePath,
@@ -639,7 +680,21 @@ export async function scanLibraries({ config, skills }) {
         exists: true,
       })
       for (const entry of await scanRoot(pseudoRoot, config)) {
-        if (!entry.valid) continue
+        if (!entry.valid) {
+          entries.push({
+            name: entry.name,
+            description: entry.description,
+            kind: entry.kind,
+            relPath: entry.relPath,
+            sha256: entry.sha256,
+            ...entry.whenToUse === undefined ? {} : { whenToUse: entry.whenToUse },
+            ...entry.bundle === undefined ? {} : { bundle: entry.bundle },
+            status: /** @type {'invalid'} */ ('invalid'),
+            valid: false,
+            errors: entry.errors,
+          })
+          continue
+        }
         const status = computeLibraryStatus(entry, skills)
         entries.push({
           name: entry.name,
@@ -647,6 +702,8 @@ export async function scanLibraries({ config, skills }) {
           kind: entry.kind,
           relPath: entry.relPath,
           sha256: entry.sha256,
+          ...entry.whenToUse === undefined ? {} : { whenToUse: entry.whenToUse },
+          ...entry.bundle === undefined ? {} : { bundle: entry.bundle },
           ...status.installed === undefined ? {} : { installed: status.installed },
           ...status.conflict === undefined ? {} : { conflict: status.conflict },
           status: status.status,
@@ -683,7 +740,11 @@ export async function scanLibraries({ config, skills }) {
  * @property {'bundle'|'flat'} kind
  * @property {string} relPath
  * @property {string} sha256
- * @property {'installed'|'update'|'available'|'conflict'} status
+ * @property {string} [whenToUse]
+ * @property {{ files: { path: string, size: number, sha256: string }[], bytes: number, truncated: boolean, skipped: { symlinks: number, special: number, hidden: number } }} [bundle]
+ * @property {'installed'|'update'|'available'|'conflict'|'invalid'} status
+ * @property {boolean} [valid]
+ * @property {{ field: string, code: string, message: string }[]} [errors]
  * @property {{ rootId: string, relPath: string, sha256: string }} [installed]
  * @property {import('./validate.js').Conflict} [conflict]
  */

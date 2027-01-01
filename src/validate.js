@@ -195,6 +195,76 @@ export function detectConflicts(skills) {
 }
 
 /**
+ * Effective load resolution: which valid copy wins each duplicated skill name
+ * (lowest rank, then rootId, then relPath), which copies are shadowed, and any
+ * filesystem alias groups. Mirrors the registry's lower-rank-wins rule; ties
+ * use deterministic metadata because the provider's local order is not exposed.
+ * @param {import('./scan.js').SkillEntry[]} skills
+ * @returns {{
+ *   duplicates: { name: string, winnerId: string, winner: Record<string, unknown>, shadowedIds: string[], entries: Record<string, unknown>[] }[],
+ *   aliasGroups: { rootId: string, entryName: string, entries: Record<string, unknown>[] }[],
+ * }}
+ */
+export function computeResolution(skills) {
+  const all = Array.isArray(skills) ? skills.filter(skill => skill && typeof skill === 'object') : []
+  const compact = skill => ({
+    id: skill.id,
+    name: skill.name,
+    rootId: skill.rootId,
+    rootLabel: skill.rootLabel,
+    relPath: skill.relPath,
+    path: skill.path,
+    rank: skill.rank,
+    kind: skill.kind,
+    writable: skill.writable === true,
+    valid: skill.valid === true,
+  })
+  /** @type {Map<string, import('./scan.js').SkillEntry[]>} */
+  const byName = new Map()
+  for (const skill of all) {
+    if (skill.valid !== true) continue
+    const group = byName.get(skill.name)
+    if (group === undefined) byName.set(skill.name, [skill])
+    else group.push(skill)
+  }
+  const duplicates = []
+  for (const [name, group] of byName) {
+    if (group.length < 2) continue
+    const sorted = [...group].sort((left, right) => (
+      left.rank - right.rank
+      || left.rootId.localeCompare(right.rootId)
+      || left.relPath.localeCompare(right.relPath)
+    ))
+    duplicates.push({
+      name,
+      winnerId: sorted[0].id,
+      winner: compact(sorted[0]),
+      shadowedIds: sorted.slice(1).map(skill => skill.id),
+      entries: sorted.map(compact),
+    })
+  }
+  duplicates.sort((left, right) => left.name.localeCompare(right.name))
+  /** @type {Map<string, import('./scan.js').SkillEntry[]>} */
+  const byAlias = new Map()
+  for (const skill of all) {
+    if (typeof skill.rootId !== 'string' || typeof skill.entryName !== 'string') continue
+    const key = `${skill.rootId}\u0000${skill.entryName}`
+    const group = byAlias.get(key)
+    if (group === undefined) byAlias.set(key, [skill])
+    else group.push(skill)
+  }
+  const aliasGroups = []
+  for (const group of byAlias.values()) {
+    if (group.length < 2) continue
+    if (new Set(group.map(skill => skill.kind)).size < 2) continue
+    const sorted = [...group].sort((left, right) => left.kind.localeCompare(right.kind) || left.relPath.localeCompare(right.relPath))
+    aliasGroups.push({ rootId: sorted[0].rootId, entryName: sorted[0].entryName, entries: sorted.map(compact) })
+  }
+  aliasGroups.sort((left, right) => left.rootId.localeCompare(right.rootId) || left.entryName.localeCompare(right.entryName))
+  return { duplicates, aliasGroups }
+}
+
+/**
  * Description-overlap warnings across a set of scanned entries.
  * @param {import('./scan.js').SkillEntry[]} skills
  * @returns {Conflict[]}
@@ -431,6 +501,81 @@ async function pathOccupied(path) {
 }
 
 /**
+ * Resource paths mentioned in a skill body (`references/…`, `scripts/…`,
+ * `assets/…`), with trailing sentence punctuation removed.
+ * @param {string} body
+ * @returns {Set<string>}
+ */
+function referencedResourcePaths(body) {
+  const found = new Set()
+  const re = /(?:^|[^A-Za-z0-9._/-])((?:references|scripts|assets)\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+)/g
+  let match
+  while ((match = re.exec(body)) !== null) {
+    const cleaned = match[1].replace(/[.,;:!?]+$/, '')
+    if (cleaned.length > 0) found.add(cleaned)
+  }
+  return found
+}
+
+/**
+ * Non-blocking quality lints for one validated draft.
+ * @param {{ name: string, body: string, modelInvocable: boolean, userInvocable: boolean }} fields
+ * @param {'bundle'|'flat'|undefined} kind
+ * @param {import('./scan.js').SkillEntry | undefined} entry
+ * @returns {Conflict[]}
+ */
+function qualityLintWarnings(fields, kind, entry) {
+  /** @type {Conflict[]} */
+  const warnings = []
+  const name = fields.name || ''
+  if (fields.body.trim() === '') {
+    warnings.push({
+      code: 'empty-body',
+      severity: 'warning',
+      name,
+      message: 'The body is empty; agents that load this skill get no instructions beyond the frontmatter.',
+      entries: [],
+    })
+  }
+  if (fields.modelInvocable === false && fields.userInvocable === false) {
+    warnings.push({
+      code: 'all-invocation-disabled',
+      severity: 'warning',
+      name,
+      message: 'Both model and user invocation are disabled; nobody can load this skill.',
+      entries: [],
+    })
+  }
+  if (kind === 'bundle') {
+    const resources = new Set((entry?.bundle?.files ?? []).map(file => file.path))
+    const referenced = referencedResourcePaths(fields.body)
+    for (const path of [...referenced].sort()) {
+      if (resources.has(path)) continue
+      warnings.push({
+        code: 'missing-resource',
+        severity: 'warning',
+        name,
+        message: `SKILL.md references "${path}", but the bundle does not ship that file.`,
+        entries: [],
+      })
+    }
+    const unused = [...resources].filter(path => !fields.body.includes(path)).sort()
+    if (unused.length > 0) {
+      const shown = unused.slice(0, 5).join(', ')
+      const more = unused.length > 5 ? ` (+${unused.length - 5} more)` : ''
+      warnings.push({
+        code: 'unused-resources',
+        severity: 'warning',
+        name,
+        message: `Bundle resources not referenced by SKILL.md: ${shown}${more}.`,
+        entries: [],
+      })
+    }
+  }
+  return warnings
+}
+
+/**
  * Validate one create/update draft against the current filesystem and scanned
  * catalog. Never writes.
  *
@@ -592,6 +737,8 @@ export async function validateDraft({ config, roots, skills, body }) {
       }))
     }
   }
+
+  warnings.push(...qualityLintWarnings(fields, kind, entry))
 
   return {
     action,

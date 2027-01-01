@@ -76,12 +76,29 @@ window.__ModuleLoader__.load({
       'action.installAnyway': 'Install anyway',
       'action.dismiss': 'Dismiss',
       'action.clearSearch': 'Clear search',
+      'action.view': 'View',
+      'action.restore': 'Restore',
+      'action.restoring': 'Restoring…',
+      'action.deleteShadowed': 'Delete shadowed copy',
+      'action.applySelected': 'Install selected',
+      'action.clearSelection': 'Clear selection',
+      'action.saveResource': 'Save resource',
+      'action.savingResource': 'Saving…',
+      'action.deleteResource': 'Delete resource',
+      'action.createResource': 'Create',
+      'action.closeViewer': 'Close',
+      'action.showDiff': 'Show changes',
+      'action.hideDiff': 'Hide changes',
+      'action.selectAll': 'Select all',
+      'action.restoreNow': 'Replace and restore',
+      'action.updateAll': 'Update all',
 
       'tab.installed': 'Installed',
       'tab.available': 'Available',
 
       'search.label': 'Search skills',
-      'search.placeholder': 'Search by name or description',
+      'search.placeholder': 'Search name, description, or when to use',
+
       'search.empty': 'No skills match your search.',
       'search.emptyHint': 'Try a different name, or clear the search.',
 
@@ -112,8 +129,32 @@ window.__ModuleLoader__.load({
       'badge.update': 'update',
       'badge.installed': 'installed',
       'badge.readonly': 'Read-only',
+      'badge.served': 'Served',
+      'badge.winner': 'Winner',
+      'badge.shadowed': 'Shadowed',
+      'badge.aliased': 'Alias',
+      'badge.resources': '{count} resources',
+      'badge.resourcesOne': '{count} resource',
+      'badge.dirty': 'Unsaved',
 
       'row.noDescription': 'No description.',
+
+      'filter.label': 'Filter',
+      'filter.all': 'All',
+      'filter.shadowed': 'Shadowed',
+      'filter.served': 'Served',
+      'filter.invalid': 'Invalid',
+      'filter.writable': 'Writable',
+      'filter.root': 'Root',
+      'filter.allRoots': 'All roots',
+      'sort.label': 'Sort',
+      'sort.name': 'Name',
+      'sort.updated': 'Last modified',
+      'resolution.hostScopeUnknown': 'The host-scope catalog cannot see the session roots, so served status is unknown here.',
+      'resolution.shadowedHint': 'Shadowed by {winner} in {root}.',
+      'resolution.aliasHint': 'Same entry name in {count} formats.',
+      'filter.empty': 'No skills match these filters.',
+      'filter.emptyHint': 'Change the filter or clear the search.',
 
       'conflict.title': 'Skill conflicts',
       'conflict.hint': 'These skills shadow each other, so agents may load the wrong one.',
@@ -139,6 +180,39 @@ window.__ModuleLoader__.load({
       'available.catalogUnavailable': 'The live skill catalog is unavailable.',
       'available.installedIn': 'in {root}',
       'available.confirmUpdate': 'This replaces the installed copy.',
+      'available.confirmUpdateResources': 'This replaces the installed copy, including its resources.',
+      'updateDiff.title': 'Changes in this update',
+      'updateDiff.loading': 'Loading the update diff…',
+      'updateDiff.error': 'Could not load the update diff.',
+      'updateDiff.none': 'No text changes in SKILL.md; resources may differ.',
+      'updateDiff.resourcesOnly': 'Resource files change in this update.',
+      'updateDiff.summary': '{added} added, {removed} removed',
+      'updateDiff.truncated': 'The change is too large to show line by line.',
+      'updateDiff.added': 'Added',
+      'updateDiff.removed': 'Removed',
+      'updateDiff.unchanged': 'Unchanged',
+      'updateDiff.resources': 'Resource changes',
+      'updateDiff.formatChange': 'Format changes: {from} → {to}',
+      'available.filter.label': 'Show',
+      'available.filter.all': 'All',
+      'available.filter.updates': 'Updates',
+      'available.filter.installable': 'Installable',
+      'available.filter.invalid': 'Invalid',
+      'available.filter.library': 'Library',
+      'available.filter.allLibraries': 'All libraries',
+      'available.invalidHint': 'This entry has invalid frontmatter and cannot be installed.',
+      'available.invalidErrors': '{count} validation errors',
+      'available.selectRow': 'Select {name} for install',
+      'available.selectAll': 'Select all installable entries in {library}',
+      'available.bulkSummary': 'Installed {ok} of {count}; {failed} failed.',
+      'available.bulkDone': 'Installed {ok} of {count}.',
+      'available.bulkNone': 'Select at least one entry.',
+      'available.bulkFailed': '{count} failed.',
+      'available.bulkResults': 'Install results',
+      'available.bulkHint': 'Select installable entries to install them together.',
+      'available.resourcesSummary': '{count} resources',
+      'available.resourceSize': '{size}',
+      'available.invalidBadge': 'invalid',
       'available.installConflict': 'A read-only root already has this name, so the installed copy will be shadowed.',
       'available.count': '{count} skills',
       'available.countOne': '{count} skill',
@@ -158,6 +232,59 @@ window.__ModuleLoader__.load({
       'editor.checking': 'Checking…',
       'editor.valid': 'Looks good.',
       'editor.invalid': 'Not ready to save.',
+      'viewer.title': 'Skill details',
+      'viewer.reading': 'Reading this skill…',
+      'viewer.loadError': 'This skill could not be read from disk.',
+      'viewer.error.http': 'The skills API returned HTTP {status}.',
+      'viewer.whenToUse': 'When to use',
+      'viewer.instructions': 'Instructions',
+      'viewer.metadata': 'Details',
+      'viewer.path': 'Path',
+      'viewer.size': 'Size',
+      'viewer.updated': 'Updated',
+      'viewer.sha': 'SHA-256',
+      'viewer.resources': 'Resources',
+      'viewer.noBody': 'No instruction body.',
+      'viewer.invalidNotice': 'This skill has validation errors; agents may not load it.',
+      'viewer.readonlyNote': 'Read-only view. Edit is available for writable roots.',
+      'resources.title': 'Bundle resources',
+      'resources.hint': 'Text files under references, scripts, and assets.',
+      'resources.empty': 'This bundle has no editable resource files yet.',
+      'resources.select': 'Select a resource to edit.',
+      'resources.newPath': 'New resource path',
+      'resources.newPathPlaceholder': 'references/example.md',
+      'resources.contents': 'Contents of {file}',
+      'resources.dirty': 'Unsaved',
+      'resources.dirtyHint': 'Saves use the loaded SHA-256, so external edits are never overwritten.',
+      'resources.saved': 'Saved {file}.',
+      'resources.deleted': 'Deleted {file}.',
+      'resources.loadError': 'The resource could not be read.',
+      'resources.saveError': 'The resource could not be saved.',
+      'resources.deleteError': 'The resource could not be deleted.',
+      'resources.deleteConfirm': 'Delete {file} from this bundle?',
+      'resources.tooLarge': 'This file is too large to edit here.',
+      'resources.binary': 'This file is not a text resource.',
+      'resources.loading': 'Reading {file}…',
+      'bundle.show': 'Bundle contents',
+      'bundle.summary': '{count} files · {size}',
+      'bundle.skipped': 'Skipped: {symlinks} symlinks, {hidden} hidden, {special} special.',
+      'bundle.truncated': 'The file list is truncated; some files are not shown.',
+      'bundle.trust': 'Only regular files are installed. Symlinks, hidden files, and special files are skipped.',
+      'bundle.empty': 'No resource files.',
+      'trash.title': 'Trash and previous versions',
+      'trash.hint': 'Deleted, updated, and replaced copies stay recoverable inside this root.',
+      'trash.empty': 'Nothing in the trash yet.',
+      'trash.restore': 'Restore {name}',
+      'trash.confirmTitle': 'Replace the current copy?',
+      'trash.confirmText': 'A skill still exists at {path}. Restoring replaces it; the current copy is archived first.',
+      'trash.reason.delete': 'Deleted',
+      'trash.reason.update': 'Previous version',
+      'trash.reason.installUpdate': 'Replaced by install',
+      'trash.restored': 'Restored {name}.',
+      'trash.failed': 'Could not restore {name}.',
+      'trash.loadAgain': 'Refresh',
+      'trash.show': 'Show trash ({count})',
+      'trash.hide': 'Hide trash',
 
       'field.name': 'Name',
       'field.nameHint': 'Lowercase letters, digits, and single dashes.',
@@ -202,6 +329,8 @@ window.__ModuleLoader__.load({
       'aria.refresh': 'Refresh skills',
       'aria.edit': 'Edit {name}',
       'aria.delete': 'Delete {name}',
+      'aria.view': 'View {name}',
+      'aria.deleteShadowed': 'Delete shadowed copy of {name}',
       'aria.install': 'Install {name}',
       'aria.update': 'Update {name}',
       'aria.installAnyway': 'Install {name} anyway',
@@ -239,12 +368,28 @@ window.__ModuleLoader__.load({
       'action.installAnyway': '仍然安装',
       'action.dismiss': '关闭',
       'action.clearSearch': '清除搜索',
+      'action.view': '查看',
+      'action.restore': '恢复',
+      'action.restoring': '正在恢复…',
+      'action.deleteShadowed': '删除被遮蔽副本',
+      'action.applySelected': '安装所选',
+      'action.clearSelection': '清除选择',
+      'action.saveResource': '保存资源',
+      'action.savingResource': '正在保存…',
+      'action.deleteResource': '删除资源',
+      'action.createResource': '创建',
+      'action.closeViewer': '关闭',
+      'action.showDiff': '显示变更',
+      'action.hideDiff': '隐藏变更',
+      'action.selectAll': '全选',
+      'action.restoreNow': '替换并恢复',
+      'action.updateAll': '全部更新',
 
       'tab.installed': '已安装',
       'tab.available': '可安装',
 
       'search.label': '搜索技能',
-      'search.placeholder': '按名称或描述搜索',
+      'search.placeholder': '搜索名称、描述或使用时机',
       'search.empty': '没有匹配搜索的技能。',
       'search.emptyHint': '试试其他名称，或清除搜索。',
 
@@ -275,8 +420,32 @@ window.__ModuleLoader__.load({
       'badge.update': '有更新',
       'badge.installed': '已安装',
       'badge.readonly': '只读',
+      'badge.served': '已提供',
+      'badge.winner': '生效',
+      'badge.shadowed': '被遮蔽',
+      'badge.aliased': '别名',
+      'badge.resources': '{count} 个资源',
+      'badge.resourcesOne': '{count} 个资源',
+      'badge.dirty': '未保存',
 
       'row.noDescription': '暂无描述。',
+
+      'filter.label': '筛选',
+      'filter.all': '全部',
+      'filter.shadowed': '被遮蔽',
+      'filter.served': '已提供',
+      'filter.invalid': '无效',
+      'filter.writable': '可写',
+      'filter.root': '根目录',
+      'filter.allRoots': '所有根目录',
+      'sort.label': '排序',
+      'sort.name': '名称',
+      'sort.updated': '最后修改',
+      'resolution.hostScopeUnknown': '宿主作用域的目录无法看到会话根目录，因此无法确定是否已提供。',
+      'resolution.shadowedHint': '被 {root} 中的 {winner} 遮蔽。',
+      'resolution.aliasHint': '{count} 种格式共用同一入口名。',
+      'filter.empty': '没有匹配这些筛选条件的技能。',
+      'filter.emptyHint': '更改筛选条件或清除搜索。',
 
       'conflict.title': '技能冲突',
       'conflict.hint': '这些技能会相互遮蔽，智能体可能加载到错误的一个。',
@@ -302,6 +471,39 @@ window.__ModuleLoader__.load({
       'available.catalogUnavailable': '实时技能目录不可用。',
       'available.installedIn': '位于 {root}',
       'available.confirmUpdate': '这会替换已安装的副本。',
+      'available.confirmUpdateResources': '这会替换已安装的副本及其资源。',
+      'updateDiff.title': '本次更新的变更',
+      'updateDiff.loading': '正在加载更新差异…',
+      'updateDiff.error': '无法加载更新差异。',
+      'updateDiff.none': 'SKILL.md 没有文本变更；资源文件可能不同。',
+      'updateDiff.resourcesOnly': '本次更新会更改资源文件。',
+      'updateDiff.summary': '新增 {added} 行，删除 {removed} 行',
+      'updateDiff.truncated': '变更过大，无法逐行显示。',
+      'updateDiff.added': '新增',
+      'updateDiff.removed': '删除',
+      'updateDiff.unchanged': '未变',
+      'updateDiff.resources': '资源变更',
+      'updateDiff.formatChange': '格式变更：{from} → {to}',
+      'available.filter.label': '显示',
+      'available.filter.all': '全部',
+      'available.filter.updates': '有更新',
+      'available.filter.installable': '可安装',
+      'available.filter.invalid': '无效',
+      'available.filter.library': '技能库',
+      'available.filter.allLibraries': '所有技能库',
+      'available.invalidHint': '此条目的 frontmatter 无效，无法安装。',
+      'available.invalidErrors': '{count} 个校验错误',
+      'available.selectRow': '选择 {name} 以便安装',
+      'available.selectAll': '选择 {library} 中所有可安装条目',
+      'available.bulkSummary': '已安装 {ok}/{count}；{failed} 个失败。',
+      'available.bulkDone': '已安装 {ok}/{count}。',
+      'available.bulkNone': '请至少选择一个条目。',
+      'available.bulkFailed': '{count} 个失败。',
+      'available.bulkResults': '安装结果',
+      'available.bulkHint': '选择可安装条目以一起安装。',
+      'available.resourcesSummary': '{count} 个资源',
+      'available.resourceSize': '{size}',
+      'available.invalidBadge': '无效',
       'available.installConflict': '只读根目录中已存在同名技能，安装后的副本会被遮蔽。',
       'available.count': '{count} 个技能',
       'available.countOne': '{count} 个技能',
@@ -321,6 +523,59 @@ window.__ModuleLoader__.load({
       'editor.checking': '正在检查…',
       'editor.valid': '校验通过。',
       'editor.invalid': '暂时无法保存。',
+      'viewer.title': '技能详情',
+      'viewer.reading': '正在读取该技能…',
+      'viewer.loadError': '无法从磁盘读取该技能。',
+      'viewer.error.http': '技能 API 返回了 HTTP {status}。',
+      'viewer.whenToUse': '使用时机',
+      'viewer.instructions': '指令',
+      'viewer.metadata': '详情',
+      'viewer.path': '路径',
+      'viewer.size': '大小',
+      'viewer.updated': '更新时间',
+      'viewer.sha': 'SHA-256',
+      'viewer.resources': '资源',
+      'viewer.noBody': '没有指令正文。',
+      'viewer.invalidNotice': '此技能存在校验错误；智能体可能无法加载它。',
+      'viewer.readonlyNote': '只读视图。可写根目录中的技能可以编辑。',
+      'resources.title': '目录资源',
+      'resources.hint': 'references、scripts 和 assets 下的文本文件。',
+      'resources.empty': '此目录还没有可编辑的资源文件。',
+      'resources.select': '选择一个资源进行编辑。',
+      'resources.newPath': '新资源路径',
+      'resources.newPathPlaceholder': 'references/example.md',
+      'resources.contents': '{file} 的内容',
+      'resources.dirty': '未保存',
+      'resources.dirtyHint': '保存时使用已加载的 SHA-256，因此不会覆盖外部修改。',
+      'resources.saved': '已保存 {file}。',
+      'resources.deleted': '已删除 {file}。',
+      'resources.loadError': '无法读取该资源。',
+      'resources.saveError': '无法保存该资源。',
+      'resources.deleteError': '无法删除该资源。',
+      'resources.deleteConfirm': '从此目录中删除 {file}？',
+      'resources.tooLarge': '此文件过大，无法在此编辑。',
+      'resources.binary': '此文件不是文本资源。',
+      'resources.loading': '正在读取 {file}…',
+      'bundle.show': '目录内容',
+      'bundle.summary': '{count} 个文件 · {size}',
+      'bundle.skipped': '已跳过：{symlinks} 个符号链接、{hidden} 个隐藏文件、{special} 个特殊文件。',
+      'bundle.truncated': '文件列表已截断，部分文件未显示。',
+      'bundle.trust': '仅安装普通文件；符号链接、隐藏文件和特殊文件会被跳过。',
+      'bundle.empty': '没有资源文件。',
+      'trash.title': '回收站与历史版本',
+      'trash.hint': '删除、更新和替换的副本都保留在此根目录内，可随时恢复。',
+      'trash.empty': '回收站还是空的。',
+      'trash.restore': '恢复 {name}',
+      'trash.confirmTitle': '替换当前副本？',
+      'trash.confirmText': '路径 {path} 仍存在技能。恢复将替换它；当前副本会先归档。',
+      'trash.reason.delete': '已删除',
+      'trash.reason.update': '上一版本',
+      'trash.reason.installUpdate': '安装时替换',
+      'trash.restored': '已恢复 {name}。',
+      'trash.failed': '无法恢复 {name}。',
+      'trash.loadAgain': '刷新',
+      'trash.show': '显示回收站（{count}）',
+      'trash.hide': '隐藏回收站',
 
       'field.name': '名称',
       'field.nameHint': '小写字母、数字和单个连字符。',
@@ -365,6 +620,8 @@ window.__ModuleLoader__.load({
       'aria.refresh': '刷新技能',
       'aria.edit': '编辑 {name}',
       'aria.delete': '删除 {name}',
+      'aria.view': '查看 {name}',
+      'aria.deleteShadowed': '删除 {name} 的被遮蔽副本',
       'aria.install': '安装 {name}',
       'aria.update': '更新 {name}',
       'aria.installAnyway': '仍然安装 {name}',
@@ -636,7 +893,12 @@ window.__ModuleLoader__.load({
     function availableCount(data) {
       var total = 0
       var libraries = arr(data && data.libraries)
-      for (var i = 0; i < libraries.length; i++) total += arr(libraries[i] && libraries[i].skills).length
+      for (var i = 0; i < libraries.length; i++) {
+        var librarySkills = arr(libraries[i] && libraries[i].skills)
+        for (var li = 0; li < librarySkills.length; li += 1) {
+          if (librarySkills[li] && librarySkills[li].status !== 'invalid') total += 1
+        }
+      }
       var installed = {}
       var skills = arr(data && data.skills)
       for (var j = 0; j < skills.length; j++) {
@@ -651,6 +913,239 @@ window.__ModuleLoader__.load({
         if (entry && typeof entry.name === 'string' && !hasOwn(installed, entry.name)) total += 1
       }
       return total
+    }
+
+    /** Human-readable byte size for file/resource metadata. */
+    function formatSize(bytes) {
+      var value = typeof bytes === 'number' && isFinite(bytes) ? bytes : 0
+      if (value < 1024) return String(Math.max(0, Math.round(value))) + ' B'
+      var units = ['KB', 'MB', 'GB']
+      var index = -1
+      do {
+        value = value / 1024
+        index += 1
+      } while (value >= 1024 && index < units.length - 1)
+      var rounded = value >= 10 ? value.toFixed(0) : value.toFixed(1)
+      return rounded + ' ' + units[index]
+    }
+
+    /** Index the /api/state resolution block for row-level lookups. */
+    function resolutionMaps(resolution) {
+      var maps = { served: null, shadowed: {}, winnerOf: {}, duplicateOf: {}, alias: {} }
+      if (!resolution || typeof resolution !== 'object') return maps
+      if (isArray(resolution.servedIds)) {
+        maps.served = {}
+        for (var t = 0; t < resolution.servedIds.length; t += 1) {
+          if (typeof resolution.servedIds[t] === 'string') maps.served[resolution.servedIds[t]] = true
+        }
+      }
+      var duplicates = arr(resolution.duplicates)
+      for (var i = 0; i < duplicates.length; i += 1) {
+        var duplicate = duplicates[i]
+        if (!duplicate || typeof duplicate !== 'object') continue
+        var entries = arr(duplicate.entries)
+        for (var j = 0; j < entries.length; j += 1) {
+          var entry = entries[j]
+          if (!entry || typeof entry.id !== 'string') continue
+          if (entry.id === duplicate.winnerId) maps.winnerOf[entry.id] = duplicate
+          else maps.shadowed[entry.id] = duplicate
+        }
+      }
+      var groups = arr(resolution.aliasGroups)
+      for (var g = 0; g < groups.length; g += 1) {
+        var group = groups[g]
+        var members = arr(group && group.entries)
+        for (var m = 0; m < members.length; m += 1) {
+          if (members[m] && typeof members[m].id === 'string') maps.alias[members[m].id] = group
+        }
+      }
+      return maps
+    }
+
+    /** Served/shadowed/alias flags for one scanned skill id. */
+    function skillResolutionFlags(skill, maps) {
+      var id = str(skill && skill.id)
+      var servedKnown = maps !== null && maps !== undefined && maps.served !== null && maps.served !== undefined
+      return {
+        shadowed: !!(id && maps && maps.shadowed && hasOwn(maps.shadowed, id)),
+        winner: !!(id && maps && maps.winnerOf && hasOwn(maps.winnerOf, id)),
+        aliased: !!(id && maps && maps.alias && hasOwn(maps.alias, id)),
+        served: servedKnown ? !!(id && hasOwn(maps.served, id)) : null,
+      }
+    }
+
+    /** Searchable text for a skill: name, description, when-to-use, and roots. */
+    function skillMatchesQuery(skill, query, labels) {
+      var q = str(query).trim().toLowerCase()
+      if (!q) return true
+      if (!skill || typeof skill !== 'object') return false
+      var rootLabel = str(skill.rootLabel) || (labels && typeof labels === 'object' ? str(labels[skill.rootId]) : '')
+      var haystack = [
+        str(skill.name),
+        str(skill.description),
+        str(skill.whenToUse),
+        str(skill.relPath),
+        rootLabel,
+        str(skill.rootId),
+      ].join(' ').toLowerCase()
+      return haystack.indexOf(q) >= 0
+    }
+
+    /** Apply the Installed-tab filter against resolution maps. */
+    function skillMatchesFilter(skill, filter, maps) {
+      var name = str(filter) || 'all'
+      if (name === 'all') return true
+      if (!skill || typeof skill !== 'object') return false
+      if (name === 'shadowed') return !!(maps && maps.shadowed && hasOwn(maps.shadowed, str(skill.id)))
+      if (name === 'served') return !!(maps && maps.served && hasOwn(maps.served, str(skill.id)))
+      if (name === 'invalid') return skill.valid === false
+      if (name === 'writable') return skill.writable === true
+      return true
+    }
+
+    /** Sort a copied skill list for the Installed tab. */
+    function sortSkillList(list, sort) {
+      var out = arr(list).slice()
+      var mode = str(sort) || 'name'
+      out.sort(function (a, b) {
+        if (mode === 'updated') {
+          var at = str(a && a.updatedAt)
+          var bt = str(b && b.updatedAt)
+          if (at !== bt) return at < bt ? 1 : -1
+        }
+        var an = str(a && a.name)
+        var bn = str(b && b.name)
+        if (an !== bn) return an < bn ? -1 : 1
+        var ar = str(a && a.relPath)
+        var br = str(b && b.relPath)
+        return ar < br ? -1 : ar > br ? 1 : 0
+      })
+      return out
+    }
+
+    /**
+     * Line diff for the update preview. Returns the full row list (kept,
+     * added, removed with old/new line numbers), counts, and a truncation flag.
+     * Bounded so a huge rewrite never stalls the page.
+     */
+    function diffLines(before, after) {
+      var left = typeof before === 'string' ? before.replace(/\r\n/g, '\n') : ''
+      var right = typeof after === 'string' ? after.replace(/\r\n/g, '\n') : ''
+      var a = left.length > 0 ? left.split('\n') : []
+      var b = right.length > 0 ? right.split('\n') : []
+      if (a.length > 0 && a[a.length - 1] === '') a.pop()
+      if (b.length > 0 && b[b.length - 1] === '') b.pop()
+      var n = a.length
+      var m = b.length
+      if (left === right) {
+        var same = []
+        for (var s = 0; s < n; s += 1) same.push({ kind: 'same', text: a[s], oldNumber: s + 1, newNumber: s + 1 })
+        return { lines: same, added: 0, removed: 0, truncated: false, identical: true }
+      }
+      if (n * m > 250000 || n > 2000 || m > 2000) {
+        return { lines: [], added: m, removed: n, truncated: true, identical: false }
+      }
+      var width = m + 1
+      var table = new Int32Array((n + 1) * width)
+      var i
+      var j
+      for (i = n - 1; i >= 0; i -= 1) {
+        for (j = m - 1; j >= 0; j -= 1) {
+          var cell = i * width + j
+          if (a[i] === b[j]) table[cell] = table[(i + 1) * width + j + 1] + 1
+          else {
+            var down = table[(i + 1) * width + j]
+            var across = table[i * width + j + 1]
+            table[cell] = down >= across ? down : across
+          }
+        }
+      }
+      var lines = []
+      var added = 0
+      var removed = 0
+      i = 0
+      j = 0
+      while (i < n && j < m) {
+        if (a[i] === b[j]) {
+          lines.push({ kind: 'same', text: a[i], oldNumber: i + 1, newNumber: j + 1 })
+          i += 1
+          j += 1
+        } else if (table[(i + 1) * width + j] >= table[i * width + j + 1]) {
+          lines.push({ kind: 'del', text: a[i], oldNumber: i + 1, newNumber: null })
+          removed += 1
+          i += 1
+        } else {
+          lines.push({ kind: 'add', text: b[j], oldNumber: null, newNumber: j + 1 })
+          added += 1
+          j += 1
+        }
+      }
+      while (i < n) {
+        lines.push({ kind: 'del', text: a[i], oldNumber: i + 1, newNumber: null })
+        removed += 1
+        i += 1
+      }
+      while (j < m) {
+        lines.push({ kind: 'add', text: b[j], oldNumber: null, newNumber: j + 1 })
+        added += 1
+        j += 1
+      }
+      return { lines: lines, added: added, removed: removed, truncated: false, identical: false }
+    }
+
+    /**
+     * Compare two bundle file lists (path + sha256) into added/removed/changed
+     * rows for the pre-install and update previews.
+     */
+    function resourceChanges(beforeFiles, afterFiles) {
+      var before = arr(beforeFiles)
+      var after = arr(afterFiles)
+      var beforeMap = {}
+      var afterMap = {}
+      var i
+      for (i = 0; i < before.length; i += 1) {
+        var beforeFile = before[i]
+        if (beforeFile && typeof beforeFile.path === 'string') beforeMap[beforeFile.path] = beforeFile
+      }
+      for (i = 0; i < after.length; i += 1) {
+        var afterFile = after[i]
+        if (afterFile && typeof afterFile.path === 'string') afterMap[afterFile.path] = afterFile
+      }
+      var paths = []
+      for (var beforePath in beforeMap) if (hasOwn(beforeMap, beforePath)) paths.push(beforePath)
+      for (var afterPath in afterMap) {
+        if (hasOwn(afterMap, afterPath) && !hasOwn(beforeMap, afterPath)) paths.push(afterPath)
+      }
+      paths.sort()
+      var changes = []
+      for (var p = 0; p < paths.length; p += 1) {
+        var path = paths[p]
+        var oldFile = beforeMap[path]
+        var newFile = afterMap[path]
+        if (!oldFile) changes.push({ path: path, kind: 'added', size: typeof newFile.size === 'number' ? newFile.size : 0 })
+        else if (!newFile) changes.push({ path: path, kind: 'removed', size: typeof oldFile.size === 'number' ? oldFile.size : 0 })
+        else if (str(oldFile.sha256) !== str(newFile.sha256) || oldFile.size !== newFile.size) {
+          changes.push({ path: path, kind: 'changed', size: typeof newFile.size === 'number' ? newFile.size : 0 })
+        }
+      }
+      return changes
+    }
+
+    /** Map a trash manifest reason onto a dictionary key. */
+    function trashReasonKey(reason) {
+      if (reason === 'delete') return 'trash.reason.delete'
+      if (reason === 'update') return 'trash.reason.update'
+      if (reason === 'install-update') return 'trash.reason.installUpdate'
+      return ''
+    }
+
+    /** Count resources or bytes from a bundle metadata block. */
+    function bundleStats(bundle) {
+      var info = bundle && typeof bundle === 'object' ? bundle : null
+      if (!info) return null
+      var files = arr(info.files)
+      var bytes = typeof info.bytes === 'number' && isFinite(info.bytes) ? info.bytes : 0
+      return { count: files.length, bytes: bytes, truncated: info.truncated === true }
     }
 
     // -----------------------------------------------------------------------
@@ -782,6 +1277,7 @@ window.__ModuleLoader__.load({
       '.dsm-editor-head{display:flex;flex-direction:column;gap:3px;padding:18px 18px 0}',
       '.dsm-editor-title{margin:0;font-size:16px;line-height:24px;font-weight:600;color:var(--dsw-alias-label-primary)}',
       '.dsm-editor-body{display:flex;flex-direction:column;gap:14px;padding:16px 18px 18px}',
+      '.dsm-editor-resources{display:flex;flex-direction:column;gap:10px;padding:16px 18px 18px;border-top:1px solid var(--dsw-alias-border-l2)}',
       '.dsm-field{display:flex;flex-direction:column;gap:5px;min-width:0}',
       '.dsm-label-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
       '.dsm-label{font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary)}',
@@ -806,6 +1302,59 @@ window.__ModuleLoader__.load({
       '.dsm-validation--error{color:var(--dsw-alias-state-error-primary)}',
       '.dsm-editor-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding-top:2px}',
       '.dsm-static{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-row--invalid{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 5%,transparent)}',
+      '.dsm-row--shadowed .dsm-row-name{color:var(--dsw-alias-label-secondary)}',
+      '.dsm-row-errors{display:flex;flex-direction:column;gap:2px;margin-top:2px}',
+      '.dsm-row-errors .dsm-field-error{max-width:100%}',
+      '.dsm-toolbar-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}',
+      '.dsm-filter{display:flex;flex-direction:column;gap:3px;min-width:0}',
+      '.dsm-filter-label{font-size:10px;line-height:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary)}',
+      '.dsm-select--sm{height:28px;padding:0 6px;font-size:12px;line-height:18px;min-width:110px}',
+      '.dsm-toolbar-note{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-viewer{display:flex;flex-direction:column}',
+      '.dsm-viewer-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;padding:18px 18px 0}',
+      '.dsm-viewer-body{display:flex;flex-direction:column;gap:14px;padding:16px 18px 18px}',
+      '.dsm-viewer-meta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 16px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-layer-2))}',
+      '.dsm-meta-cell{display:flex;flex-direction:column;gap:1px;min-width:0}',
+      '.dsm-meta-label{font-size:10px;line-height:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary)}',
+      '.dsm-meta-value{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}',
+      '.dsm-viewer-text{display:flex;flex-direction:column;gap:5px;min-width:0}',
+      '.dsm-viewer-when{margin:0;padding:9px 12px;border-left:2px solid var(--dsw-alias-brand-primary-new-colorprimary-new-color);background:color-mix(in srgb,var(--dsw-alias-brand-primary-new-colorprimary-new-color) 6%,transparent);border-radius:0 var(--dsw-radius-sm) var(--dsw-radius-sm) 0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
+      '.dsm-pre{margin:0;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-layer-2));font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:20px;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary);max-height:420px;overflow:auto}',
+      '.dsm-resource-list{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}',
+      '.dsm-resource-item{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 8px;border-radius:var(--dsw-radius-sm);font-size:12px;line-height:18px}',
+      '.dsm-resource-item[data-active="true"]{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.dsm-resource-btn{display:flex;flex:1 1 auto;align-items:center;justify-content:space-between;gap:8px;min-width:0;text-align:left;padding:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary)}',
+      '.dsm-resource-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}',
+      '.dsm-resource-size{flex:none;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}',
+      '.dsm-diff{border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);overflow:hidden;background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-layer-2))}',
+      '.dsm-diff-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}',
+      '.dsm-diff-title{margin:0;font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.dsm-diff-body{max-height:300px;overflow:auto;padding:6px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px}',
+      '.dsm-diff-line{display:flex;gap:8px;padding:0 12px;white-space:pre-wrap;word-break:break-word}',
+      '.dsm-diff-line--add{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent);color:var(--dsw-alias-label-primary)}',
+      '.dsm-diff-line--del{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent);color:var(--dsw-alias-label-primary)}',
+      '.dsm-diff-line--same{color:var(--dsw-alias-label-secondary)}',
+      '.dsm-diff-num{flex:none;width:34px;text-align:right;color:var(--dsw-alias-label-tertiary);user-select:none}',
+      '.dsm-diff-mark{flex:none;width:12px;color:var(--dsw-alias-label-tertiary)}',
+      '.dsm-diff-text{flex:1 1 auto;min-width:0}',
+      '.dsm-trash-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}',
+      '.dsm-trash-item{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--dsw-alias-border-l2)}',
+      '.dsm-trash-item:first-child{border-top:0}',
+      '.dsm-trash-info{display:flex;flex:1 1 200px;flex-direction:column;gap:1px;min-width:0}',
+      '.dsm-trash-name{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.dsm-trash-meta{margin:0;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}',
+      '.dsm-summary{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-2)}',
+      '.dsm-summary-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-bulk-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover)}',
+      '.dsm-bundle-details{margin-top:4px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-bundle-summary{cursor:pointer;font-weight:500;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-bundle-body{display:flex;flex-direction:column;gap:4px;padding-top:6px}',
+      '.dsm-bulk-actions{display:flex;flex-wrap:wrap;gap:6px}',
+      '.dsm-select-check{display:flex;flex:none;align-items:center;padding:0 0 0 12px}',
+      '.dsm-select-check input{width:15px;height:15px;accent-color:var(--dsw-alias-brand-primary-new-colorprimary-new-color)}',
+      '.dsm-row--selectable .dsm-row-main{padding-left:4px}',
+      '@media (max-width:640px){.dsm-viewer-meta{grid-template-columns:minmax(0,1fr)}.dsm-confirm{padding-left:16px}}',
       '@media (max-width:640px){.dsm-row-main{flex-wrap:wrap}.dsm-row-actions{width:100%;margin-left:48px;padding-top:0}.dsm-confirm{padding-left:16px}.dsm-row2{grid-template-columns:minmax(0,1fr)}.dsm-hero-actions{width:100%}.dsm-hero-actions .dsm-btn--accent{flex:1 1 auto}}',
       '@media (max-width:430px){.dsm-stats{grid-template-columns:minmax(0,1fr)}.dsm-seg{width:100%}.dsm-seg-btn{flex:1 1 0}}',
     ].join('\n')
@@ -869,6 +1418,14 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function IconEye() {
+      return h(
+        'svg',
+        iconProps(14),
+        h('path', { d: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-2.5-7Z' }),
+        h('circle', { cx: 12, cy: 12, r: 3 }),
+      )
+    }
     function IconTrash() {
       return h(
         'svg',
@@ -1178,22 +1735,26 @@ window.__ModuleLoader__.load({
     // Installed tab
     // -----------------------------------------------------------------------
 
-    function groupSkills(data, query) {
-      var q = str(query).trim().toLowerCase()
+    function groupSkills(data, query, options) {
+      var opts = options || {}
+      var queryText = str(query).trim().toLowerCase()
+      var labels = rootLabels(data)
+      var maps = opts.maps && typeof opts.maps === 'object' ? opts.maps : resolutionMaps(data && data.resolution)
+      var filter = str(opts.filter) || 'all'
+      var rootFilter = str(opts.rootId) || 'all'
+      var sort = str(opts.sort) || 'name'
       var skills = arr(data && data.skills)
       var filtered = []
       for (var i = 0; i < skills.length; i++) {
         var skill = skills[i]
         if (!skill || typeof skill !== 'object') continue
-        if (q) {
-          var haystack = (str(skill.name) + ' ' + str(skill.description)).toLowerCase()
-          if (haystack.indexOf(q) < 0) continue
-        }
+        if (!skillMatchesQuery(skill, queryText, labels)) continue
+        if (!skillMatchesFilter(skill, filter, maps)) continue
+        if (rootFilter !== 'all' && str(skill.rootId) !== rootFilter) continue
         filtered.push(skill)
       }
       var roots = arr(data && data.roots)
       var order = {}
-      var labels = rootLabels(data)
       for (var r = 0; r < roots.length; r++) {
         if (roots[r] && typeof roots[r].id === 'string' && !hasOwn(order, roots[r].id)) order[roots[r].id] = r
       }
@@ -1216,23 +1777,18 @@ window.__ModuleLoader__.load({
       var groups = []
       for (var k = 0; k < rootIds.length; k++) {
         var rootId = rootIds[k]
-        var list = byRoot[rootId]
-        list.sort(function (a, b) {
-          var an = str(a && a.name)
-          var bn = str(b && b.name)
-          return an < bn ? -1 : an > bn ? 1 : 0
-        })
-        groups.push({ rootId: rootId, label: labels[rootId] || rootId, skills: list })
+        groups.push({ rootId: rootId, label: labels[rootId] || rootId, skills: sortSkillList(byRoot[rootId], sort) })
       }
       return { groups: groups, matchCount: filtered.length, total: skills.length }
     }
-
     function SkillRow(props) {
       var tr = props.tr
       var skill = props.skill || {}
       var writable = skill.writable === true
       var confirming = props.confirming === true
       var busy = props.busy === true
+      var maps = props.resolutionMaps || null
+      var flags = skillResolutionFlags(skill, maps)
       var confirmRef = React.useRef(null)
       var triggerRef = React.useRef(null)
       var wasConfirmingRef = React.useRef(false)
@@ -1256,15 +1812,90 @@ window.__ModuleLoader__.load({
       if (skill.modelInvocable !== true && skill.userInvocable !== true) badges.push({ key: 'hidden', text: tr('badge.hidden'), tone: 'muted' })
       if (typeof skill.rank === 'number') badges.push({ key: 'rank', text: tr('badge.rank', { rank: skill.rank }), tone: 'muted' })
       badges.push({ key: 'root', text: str(skill.rootLabel) || str(skill.rootId) || '—', tone: 'muted' })
+      if (flags.shadowed) badges.push({ key: 'shadowed', text: tr('badge.shadowed'), tone: 'warn' })
+      if (flags.served === true) badges.push({ key: 'served', text: tr('badge.served'), tone: 'success' })
+      else if (flags.winner) badges.push({ key: 'winner', text: tr('badge.winner'), tone: 'accent' })
+      if (flags.aliased) badges.push({ key: 'alias', text: tr('badge.aliased'), tone: 'warn' })
       var hasConflict = props.conflict === true
-      var firstError = ''
       var skillErrors = arr(skill.errors)
-      if (skill.valid === false && skillErrors.length > 0 && skillErrors[0] && typeof skillErrors[0].message === 'string') {
-        firstError = skillErrors[0].message
+        .filter(function (error) { return error && typeof error.message === 'string' })
+        .map(function (error) { return error.message })
+      var shadowHint = ''
+      if (flags.shadowed && maps && maps.shadowed) {
+        var duplicate = maps.shadowed[str(skill.id)]
+        var winner = duplicate && duplicate.winner ? duplicate.winner : null
+        if (winner) {
+          shadowHint = tr('resolution.shadowedHint', {
+            winner: str(winner.name) || str(winner.id),
+            root: str(winner.rootLabel) || str(winner.rootId),
+          })
+        }
+      }
+      var rowClass = 'dsm-row' + (skill.valid === false ? ' dsm-row--invalid' : '') + (flags.shadowed ? ' dsm-row--shadowed' : '')
+      var actions = [
+        h(PillButton, {
+          key: 'view',
+          variant: 'ghost',
+          icon: h(IconEye),
+          onClick: function () {
+            props.onView(skill)
+          },
+          disabled: busy,
+          ariaLabel: tr('aria.view', { name: str(skill.name) }),
+        }, tr('action.view')),
+      ]
+      if (writable) {
+        actions.push(
+          h(PillButton, {
+            key: 'edit',
+            variant: 'ghost',
+            icon: h(IconEdit),
+            onClick: function () {
+              props.onEdit(skill)
+            },
+            disabled: busy,
+            ariaLabel: tr('aria.edit', { name: str(skill.name) }),
+          }, tr('action.edit')),
+        )
+        if (flags.shadowed) {
+          actions.push(
+            h(PillButton, {
+              key: 'deleteShadowed',
+              variant: 'ghost',
+              icon: h(IconTrash),
+              onClick: function () {
+                props.onDeleteStart(skill)
+              },
+              disabled: busy,
+              ariaLabel: tr('aria.deleteShadowed', { name: str(skill.name) }),
+            }, tr('action.deleteShadowed')),
+          )
+        }
+        actions.push(
+          h(PillButton, {
+            key: 'delete',
+            buttonRef: triggerRef,
+            variant: 'danger',
+            icon: h(IconTrash),
+            onClick: function () {
+              props.onDeleteStart(skill)
+            },
+            disabled: busy,
+            ariaLabel: tr('aria.delete', { name: str(skill.name) }),
+          }, tr('action.delete')),
+        )
+      } else {
+        actions.push(h('span', { key: 'readonly', className: 'dsm-badge dsm-badge--muted' }, tr('badge.readonly')))
       }
       return h(
         'div',
-        { className: 'dsm-row', 'data-dsm': 'skill-row', 'data-skill': str(skill.name) },
+        {
+          className: rowClass,
+          'data-dsm': 'skill-row',
+          'data-skill': str(skill.name),
+          'data-shadowed': flags.shadowed ? 'true' : 'false',
+          'data-served': flags.served === true ? 'true' : flags.served === false ? 'false' : 'unknown',
+        },
         h(
           'div',
           { className: 'dsm-row-main' },
@@ -1287,37 +1918,18 @@ window.__ModuleLoader__.load({
                 return h(Badge, { key: badge.key, tone: badge.tone }, badge.text)
               }),
             ),
-            firstError ? h('p', { className: 'dsm-field-error' }, firstError) : null,
+            skillErrors.length > 0
+              ? h(
+                  'div',
+                  { className: 'dsm-row-errors' },
+                  skillErrors.map(function (message, index) {
+                    return h('p', { key: index, className: 'dsm-field-error' }, message)
+                  }),
+                )
+              : null,
+            shadowHint ? h('p', { className: 'dsm-hint' }, shadowHint) : null,
           ),
-          h(
-            'div',
-            { className: 'dsm-row-actions' },
-            writable
-              ? [
-                  h(PillButton, {
-                    key: 'edit',
-                    variant: 'ghost',
-                    icon: h(IconEdit),
-                    onClick: function () {
-                      props.onEdit(skill)
-                    },
-                    disabled: busy,
-                    ariaLabel: tr('aria.edit', { name: str(skill.name) }),
-                  }, tr('action.edit')),
-                  h(PillButton, {
-                    key: 'delete',
-                    buttonRef: triggerRef,
-                    variant: 'danger',
-                    icon: h(IconTrash),
-                    onClick: function () {
-                      props.onDeleteStart(skill)
-                    },
-                    disabled: busy,
-                    ariaLabel: tr('aria.delete', { name: str(skill.name) }),
-                  }, tr('action.delete')),
-                ]
-              : h('span', { className: 'dsm-badge dsm-badge--muted' }, tr('badge.readonly')),
-          ),
+          h('div', { className: 'dsm-row-actions' }, actions),
         ),
         confirming
           ? h(
@@ -1362,17 +1974,153 @@ window.__ModuleLoader__.load({
           : null,
       )
     }
+    function TrashCard(props) {
+      var tr = props.tr
+      var entries = arr(props.entries)
+      var openState = React.useState(false)
+      var open = openState[0]
+      var setOpen = openState[1]
+      var cancelRef = React.useRef(null)
+      var confirmId = props.confirmId
+      React.useEffect(
+        function () {
+          if (confirmId && cancelRef.current && typeof cancelRef.current.focus === 'function') cancelRef.current.focus()
+        },
+        [confirmId],
+      )
+      if (entries.length === 0) return null
+      return h(
+        'section',
+        { className: 'dsm-card', 'data-dsm': 'trash-card' },
+        h(
+          'div',
+          { className: 'dsm-group-head' },
+          h(
+            'div',
+            { className: 'dsm-lib-titles' },
+            h('h3', { className: 'dsm-eyebrow' }, tr('trash.title')),
+            open ? h('p', { className: 'dsm-note' }, tr('trash.hint')) : null,
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dsm-btn dsm-btn--sm dsm-btn--ghost',
+              onClick: function () { setOpen(!open) },
+              'aria-expanded': open ? 'true' : 'false',
+            },
+            open ? tr('trash.hide') : tr('trash.show', { count: entries.length }),
+          ),
+        ),
+        open
+          ? h(
+              'div',
+              { className: 'dsm-trash-list' },
+              entries.map(function (entry) {
+                var key = str(entry && entry.id)
+                var reasonKey = trashReasonKey(entry && entry.reason)
+                var confirming = confirmId === key
+                var busy = props.busyId === key
+                var when = str(entry && entry.createdAt)
+                var whenText = when ? new Date(when).toLocaleString() : ''
+                return h(
+                  'div',
+                  { key: key, className: 'dsm-trash-item', 'data-dsm': 'trash-item', 'data-trash-id': key },
+                  h(
+                    'div',
+                    { className: 'dsm-trash-info' },
+                    h(
+                      'span',
+                      { className: 'dsm-trash-name' },
+                      str(entry && entry.name) || '—',
+                      reasonKey ? h(KindTag, { tone: 'warn' }, tr(reasonKey)) : null,
+                      entry && entry.kind === 'bundle' ? h(Badge, { tone: 'accent' }, tr('badge.bundle')) : null,
+                    ),
+                    h(
+                      'p',
+                      { className: 'dsm-trash-meta' },
+                      [str(entry && entry.rootLabel) || str(entry && entry.rootId), str(entry && entry.relPath), whenText].filter(Boolean).join(' · '),
+                    ),
+                  ),
+                  confirming
+                    ? h(
+                        React.Fragment,
+                        null,
+                        h(
+                          'div',
+                          { className: 'dsm-confirm', style: { padding: '0' }, role: 'group', 'aria-label': tr('trash.confirmTitle') },
+                          h(
+                            'p',
+                            { className: 'dsm-confirm-text' },
+                            tr('trash.confirmText', { path: str(entry && entry.relPath) }),
+                          ),
+                          h(
+                            'div',
+                            { className: 'dsm-confirm-actions' },
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: 'dsm-btn dsm-btn--sm dsm-btn--accent',
+                                onClick: function () { props.onRestoreConfirm(entry) },
+                                disabled: busy || props.anyBusy === true,
+                              },
+                              busy ? h(Spinner) : null,
+                              busy ? tr('action.restoring') : tr('action.restoreNow'),
+                            ),
+                            h(
+                              'button',
+                              {
+                                ref: cancelRef,
+                                type: 'button',
+                                className: 'dsm-btn dsm-btn--sm dsm-btn--ghost',
+                                onClick: function () { props.onRestoreCancel() },
+                                disabled: busy,
+                              },
+                              tr('action.cancel'),
+                            ),
+                          ),
+                        ),
+                      )
+                    : h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'dsm-btn dsm-btn--sm dsm-btn--outline',
+                          onClick: function () { props.onRestore(entry) },
+                          disabled: busy || props.anyBusy === true,
+                          'aria-label': tr('trash.restore', { name: str(entry && entry.name) }),
+                        },
+                        busy ? h(Spinner) : null,
+                        busy ? tr('action.restoring') : tr('action.restore'),
+                      ),
+                  props.errorId === key && props.error
+                    ? h('p', { className: 'dsm-row-error', role: 'alert', style: { padding: '0' } }, props.error)
+                    : null,
+                )
+              }),
+            )
+          : null,
+      )
+    }
 
     function InstalledTab(props) {
       var tr = props.tr
       var data = props.data
-      var result = groupSkills(data, props.query)
+      var maps = props.resolutionMaps || resolutionMaps(data && data.resolution)
+      var result = groupSkills(data, props.query, { filter: props.filter, rootId: props.rootFilter, sort: props.sort, maps: maps })
       var conflicts = visibleConflicts(data)
       var children = []
+      var hasQuery = str(props.query).trim().length > 0
+      var filterActive = (str(props.filter) || 'all') !== 'all'
       if (result.total === 0) {
         children.push(h(EmptyState, { key: 'empty', title: tr('empty.installed'), body: tr('empty.installedHint') }))
       } else if (result.matchCount === 0) {
-        children.push(h(EmptyState, { key: 'empty', title: tr('search.empty'), body: tr('search.emptyHint'), icon: h(IconSearch) }))
+        children.push(
+          hasQuery || !filterActive
+            ? h(EmptyState, { key: 'empty', title: tr('search.empty'), body: tr('search.emptyHint'), icon: h(IconSearch) })
+            : h(EmptyState, { key: 'empty', title: tr('filter.empty'), body: tr('filter.emptyHint'), icon: h(IconSearch) }),
+        )
       } else {
         children.push(h(ConflictBanner, { key: 'banner', tr: tr, conflicts: conflicts }))
         var conflictNames = {}
@@ -1399,10 +2147,12 @@ window.__ModuleLoader__.load({
                     key: key,
                     tr: tr,
                     skill: skill,
+                    resolutionMaps: maps,
                     conflict: hasOwn(conflictNames, str(skill.name)),
                     confirming: props.confirmDelete === key,
                     busy: props.busyKey !== null,
                     deleteError: props.rowErrors[key] || '',
+                    onView: props.onView,
                     onEdit: props.onEdit,
                     onDeleteStart: props.onDeleteStart,
                     onDeleteCancel: props.onDeleteCancel,
@@ -1414,6 +2164,21 @@ window.__ModuleLoader__.load({
           }),
         )
       }
+      children.push(
+        h(TrashCard, {
+          key: 'trash',
+          tr: tr,
+          entries: data && data.trash,
+          confirmId: props.trashConfirm,
+          busyId: props.trashBusy,
+          errorId: props.trashErrorId,
+          error: props.trashError,
+          anyBusy: props.busyKey !== null,
+          onRestore: props.onRestore,
+          onRestoreConfirm: props.onRestoreConfirm,
+          onRestoreCancel: props.onRestoreCancel,
+        }),
+      )
       // The tabpanel role must survive loading-independent list states: the
       // Installed|Available tab stays mounted and its aria-controls target has
       // to exist even while the filtered list is empty (for example right after
@@ -1424,7 +2189,209 @@ window.__ModuleLoader__.load({
         children,
       )
     }
+    // -----------------------------------------------------------------------
+    // Read-only skill viewer
+    // -----------------------------------------------------------------------
 
+    function SkillViewer(props) {
+      var tr = props.tr
+      var skill = props.detail || props.skill || {}
+      var loading = props.loading === true
+      var error = str(props.error)
+      var closeRef = React.useRef(null)
+      React.useEffect(
+        function () {
+          if (closeRef.current && typeof closeRef.current.focus === 'function') closeRef.current.focus()
+        },
+        [],
+      )
+      var header = h(
+        'div',
+        { className: 'dsm-viewer-head' },
+        h(
+          'div',
+          { className: 'dsm-hero-main' },
+          h('p', { className: 'dsm-eyebrow' }, tr('viewer.title')),
+          h('h2', { className: 'dsm-editor-title' }, str(skill.name) || '—'),
+          h('p', { className: 'dsm-note' }, str(skill.relPath) || ''),
+        ),
+        h(
+          'button',
+          {
+            ref: closeRef,
+            type: 'button',
+            className: 'dsm-btn dsm-btn--sm dsm-btn--ghost',
+            onClick: props.onClose,
+            'aria-label': tr('action.closeViewer'),
+          },
+          tr('action.closeViewer'),
+        ),
+      )
+      if (loading) {
+        return h(
+          'div',
+          { className: 'dsm-card dsm-viewer', 'data-dsm': 'skill-viewer', 'aria-busy': 'true' },
+          header,
+          h('div', { className: 'dsm-loading', role: 'status', style: { border: '0', margin: '12px 18px 18px', padding: '12px 0' } }, h(Spinner), h('span', null, tr('viewer.reading'))),
+        )
+      }
+      if (error) {
+        return h(
+          'div',
+          { className: 'dsm-card dsm-viewer', 'data-dsm': 'skill-viewer', role: 'alert' },
+          header,
+          h(
+            'div',
+            { className: 'dsm-viewer-body' },
+            h('p', { className: 'dsm-note dsm-note--error' }, error),
+            h(
+              'div',
+              { className: 'dsm-editor-actions' },
+              h('button', { type: 'button', className: 'dsm-btn dsm-btn--ghost', onClick: props.onClose }, tr('action.closeViewer')),
+              h('button', { type: 'button', className: 'dsm-btn dsm-btn--accent', onClick: props.onRetry }, tr('action.retry')),
+            ),
+          ),
+        )
+      }
+      var maps = props.resolutionMaps || null
+      var flags = skillResolutionFlags(skill, maps)
+      var badges = []
+      if (skill.kind === 'flat') badges.push({ key: 'kind', text: tr('badge.flat'), tone: 'accent' })
+      else if (skill.kind === 'bundle') badges.push({ key: 'kind', text: tr('badge.bundle'), tone: 'accent' })
+      if (skill.modelInvocable === true) badges.push({ key: 'model', text: tr('badge.model') })
+      if (skill.userInvocable === true) badges.push({ key: 'user', text: tr('badge.user') })
+      if (skill.modelInvocable !== true && skill.userInvocable !== true) badges.push({ key: 'hidden', text: tr('badge.hidden'), tone: 'muted' })
+      badges.push({ key: 'root', text: str(skill.rootLabel) || str(skill.rootId) || '—', tone: 'muted' })
+      if (typeof skill.rank === 'number') badges.push({ key: 'rank', text: tr('badge.rank', { rank: skill.rank }), tone: 'muted' })
+      if (flags.shadowed) badges.push({ key: 'shadowed', text: tr('badge.shadowed'), tone: 'warn' })
+      if (flags.served === true) badges.push({ key: 'served', text: tr('badge.served'), tone: 'success' })
+      else if (flags.winner) badges.push({ key: 'winner', text: tr('badge.winner'), tone: 'accent' })
+      if (flags.aliased) badges.push({ key: 'alias', text: tr('badge.aliased'), tone: 'warn' })
+      var errors = arr(skill.errors)
+        .filter(function (item) { return item && typeof item.message === 'string' })
+        .map(function (item) { return item.message })
+      var warnings = arr(skill.warnings)
+        .filter(function (item) { return item && typeof item.message === 'string' })
+        .map(function (item) { return item.message })
+      var content = str(skill.content)
+      var body = stripFrontmatter(content).replace(/^\n+/, '').trim()
+      var bundle = skill.bundle && typeof skill.bundle === 'object' ? skill.bundle : null
+      var files = arr(bundle && bundle.files)
+      var stats = bundleStats(bundle)
+      var updated = str(skill.updatedAt)
+      var updatedText = updated ? new Date(updated).toLocaleString() : ''
+      var sections = []
+      if (skill.valid === false) {
+        sections.push(h('p', { key: 'invalid', className: 'dsm-note dsm-note--error' }, tr('viewer.invalidNotice')))
+      }
+      if (errors.length > 0) {
+        sections.push(h(
+          'div',
+          { key: 'errors', className: 'dsm-errors' },
+          h('p', { className: 'dsm-label' }, tr('editor.errorsTitle')),
+          errors.map(function (message, index) {
+            return h('p', { key: index, className: 'dsm-error-item' }, message)
+          }),
+        ))
+      }
+      if (warnings.length > 0) {
+        sections.push(h(
+          'div',
+          { key: 'warnings', className: 'dsm-errors dsm-errors--warn' },
+          h('p', { className: 'dsm-label' }, tr('editor.warningsTitle')),
+          warnings.map(function (message, index) {
+            return h('p', { key: index, className: 'dsm-warning-item' }, message)
+          }),
+        ))
+      }
+      if (str(skill.whenToUse).trim() !== '') {
+        sections.push(h(
+          'div',
+          { key: 'when', className: 'dsm-viewer-text' },
+          h('h3', { className: 'dsm-eyebrow' }, tr('viewer.whenToUse')),
+          h('p', { className: 'dsm-viewer-when' }, str(skill.whenToUse)),
+        ))
+      }
+      sections.push(h(
+        'div',
+        { key: 'instructions', className: 'dsm-viewer-text' },
+        h('h3', { className: 'dsm-eyebrow' }, tr('viewer.instructions')),
+        body ? h('pre', { className: 'dsm-pre' }, body) : h('p', { className: 'dsm-note' }, tr('viewer.noBody')),
+      ))
+      var metaCells = [
+        { key: 'path', label: tr('viewer.path'), value: str(skill.path) },
+        { key: 'relPath', label: 'relPath', value: str(skill.relPath) },
+        { key: 'size', label: tr('viewer.size'), value: typeof skill.size === 'number' ? formatSize(skill.size) : '—' },
+        { key: 'updated', label: tr('viewer.updated'), value: updatedText || '—' },
+        { key: 'sha', label: tr('viewer.sha'), value: str(skill.sha256) || '—' },
+        { key: 'root', label: tr('field.root'), value: (str(skill.rootLabel) || str(skill.rootId) || '—') + ' · ' + str(skill.scope) },
+      ]
+      sections.push(h(
+        'div',
+        { key: 'meta', className: 'dsm-viewer-text' },
+        h('h3', { className: 'dsm-eyebrow' }, tr('viewer.metadata')),
+        h(
+          'div',
+          { className: 'dsm-viewer-meta' },
+          metaCells.map(function (cell) {
+            return h(
+              'div',
+              { key: cell.key, className: 'dsm-meta-cell' },
+              h('span', { className: 'dsm-meta-label' }, cell.label),
+              h('p', { className: 'dsm-meta-value' }, cell.value),
+            )
+          }),
+        ),
+      ))
+      if (files.length > 0) {
+        sections.push(h(
+          'div',
+          { key: 'resources', className: 'dsm-viewer-text' },
+          h('h3', { className: 'dsm-eyebrow' }, tr('viewer.resources') + (stats ? ' · ' + formatSize(stats.bytes) : '')),
+          h(
+            'ul',
+            { className: 'dsm-resource-list' },
+            files.map(function (file) {
+              return h(
+                'li',
+                { key: str(file.path), className: 'dsm-resource-item' },
+                h('span', { className: 'dsm-resource-path' }, str(file.path)),
+                h('span', { className: 'dsm-resource-size' }, formatSize(file.size)),
+              )
+            }),
+          ),
+        ))
+      }
+      if (skill.writable === true && typeof props.onEdit === 'function') {
+        sections.push(h(
+          'div',
+          { key: 'footer', className: 'dsm-editor-actions' },
+          h('button', {
+            type: 'button',
+            className: 'dsm-btn dsm-btn--accent',
+            onClick: function () { props.onEdit(skill) },
+          }, tr('action.edit')),
+        ))
+      }
+      return h(
+        'div',
+        { className: 'dsm-card dsm-viewer', 'data-dsm': 'skill-viewer' },
+        header,
+        h(
+          'div',
+          { className: 'dsm-viewer-body' },
+          h(
+            'div',
+            { className: 'dsm-row-badges' },
+            badges.map(function (badge) {
+              return h(Badge, { key: badge.key, tone: badge.tone }, badge.text)
+            }),
+          ),
+          skill.writable !== true ? h('p', { className: 'dsm-note' }, tr('viewer.readonlyNote')) : null,
+          sections,
+        ),
+      )
+    }
     // -----------------------------------------------------------------------
     // Available tab
     // -----------------------------------------------------------------------
@@ -1443,7 +2410,202 @@ window.__ModuleLoader__.load({
     function rowMatches(item, query) {
       var q = str(query).trim().toLowerCase()
       if (!q) return true
-      return (str(item && item.name) + ' ' + str(item && item.description)).toLowerCase().indexOf(q) >= 0
+      var haystack = [
+        str(item && item.name),
+        str(item && item.description),
+        str(item && item.whenToUse),
+        str(item && item.relPath),
+      ].join(' ').toLowerCase()
+      return haystack.indexOf(q) >= 0
+    }
+
+    /** Filter one library row by the Available-tab status filter. */
+    function libraryItemMatchesFilter(item, filter) {
+      var name = str(filter) || 'all'
+      if (name === 'all') return true
+      var status = str(item && item.status)
+      if (name === 'updates') return status === 'update'
+      if (name === 'installable') return status === 'available' || status === 'conflict'
+      if (name === 'invalid') return status === 'invalid'
+      return true
+    }
+
+    function UpdateDiff(props) {
+      var tr = props.tr
+      var item = props.item || {}
+      var installed = item.installed && typeof item.installed === 'object' ? item.installed : null
+      var state = React.useState({ status: 'loading', error: '', installed: null, library: null })
+      var info = state[0]
+      var setInfo = state[1]
+      var liveRef = React.useRef(true)
+      React.useEffect(
+        function () {
+          liveRef.current = true
+          if (!installed) {
+            setInfo({ status: 'error', error: tr('updateDiff.error'), installed: null, library: null })
+            return function () { liveRef.current = false }
+          }
+          setInfo({ status: 'loading', error: '', installed: null, library: null })
+          var installedUrl = withCwdPath(
+            API_BASE +
+              '/api/skill?rootId=' +
+              encodeURIComponent(str(installed.rootId)) +
+              '&relPath=' +
+              encodeURIComponent(str(installed.relPath)),
+            props.cwd,
+          )
+          var libraryUrl = withCwdPath(
+            API_BASE +
+              '/api/library/skill?libraryId=' +
+              encodeURIComponent(str(props.libraryId)) +
+              '&relPath=' +
+              encodeURIComponent(str(item.relPath)),
+            props.cwd,
+          )
+          Promise.all([fetchJson(installedUrl), fetchJson(libraryUrl)])
+            .then(function (responses) {
+              if (!liveRef.current) return
+              var installedResponse = responses[0]
+              var libraryResponse = responses[1]
+              var installedBody = installedResponse && installedResponse.body
+              var libraryBody = libraryResponse && libraryResponse.body
+              if (
+                installedResponse &&
+                installedResponse.ok &&
+                installedBody &&
+                installedBody.ok === true &&
+                installedBody.skill &&
+                libraryResponse &&
+                libraryResponse.ok &&
+                libraryBody &&
+                libraryBody.ok === true &&
+                libraryBody.entry
+              ) {
+                setInfo({
+                  status: 'ready',
+                  error: '',
+                  installed: installedBody.skill,
+                  library: libraryBody.entry,
+                })
+                return
+              }
+              var message = envelopeMessage(libraryBody) || envelopeMessage(installedBody) || tr('updateDiff.error')
+              setInfo({ status: 'error', error: message, installed: null, library: null })
+            })
+            .then(null, function () {
+              if (!liveRef.current) return
+              setInfo({ status: 'error', error: tr('updateDiff.error'), installed: null, library: null })
+            })
+          return function () { liveRef.current = false }
+        },
+        [str(item.relPath), str(item.sha256), str(props.libraryId), str(installed && installed.sha256)],
+      )
+      if (info.status === 'loading') {
+        return h(
+          'div',
+          { className: 'dsm-diff', 'data-dsm': 'update-diff', role: 'status' },
+          h('div', { className: 'dsm-diff-head' }, h('p', { className: 'dsm-diff-title' }, tr('updateDiff.title'))),
+          h('div', { className: 'dsm-lib-note' }, h('div', { className: 'dsm-validation' }, h(Spinner), h('span', null, tr('updateDiff.loading')))),
+        )
+      }
+      if (info.status === 'error') {
+        return h(
+          'div',
+          { className: 'dsm-diff', 'data-dsm': 'update-diff' },
+          h('div', { className: 'dsm-diff-head' }, h('p', { className: 'dsm-diff-title' }, tr('updateDiff.title'))),
+          h('div', { className: 'dsm-lib-note' }, h('p', { className: 'dsm-note dsm-note--warn' }, info.error || tr('updateDiff.error'))),
+        )
+      }
+      var installedSkill = info.installed || {}
+      var libraryEntry = info.library || {}
+      var diff = diffLines(str(installedSkill.content), str(libraryEntry.content))
+      var installedDigest = str(installedSkill.resourcesDigest)
+      var libraryDigest = str(libraryEntry.resourcesDigest)
+      var resourceChanged = installedDigest !== libraryDigest
+      var installedKind = str(installedSkill.kind)
+      var libraryKind = str(libraryEntry.kind)
+      var formatChanged = installedKind !== '' && libraryKind !== '' && installedKind !== libraryKind
+      var changes = resourceChanges(installedSkill.bundle && installedSkill.bundle.files, libraryEntry.bundle && libraryEntry.bundle.files)
+      var headChildren = [h('p', { key: 'title', className: 'dsm-diff-title' }, tr('updateDiff.title'))]
+      if (!diff.identical) {
+        headChildren.push(
+          h('span', { key: 'summary', className: 'dsm-note' }, tr('updateDiff.summary', { added: diff.added, removed: diff.removed })),
+        )
+      }
+      if (resourceChanged) {
+        headChildren.push(h(Badge, { key: 'resources', tone: 'warn' }, tr('updateDiff.resourcesOnly')))
+      }
+      if (formatChanged) {
+        headChildren.push(
+          h(
+            Badge,
+            { key: 'format', tone: 'warn' },
+            tr('updateDiff.formatChange', {
+              from: tr(installedKind === 'flat' ? 'badge.flat' : 'badge.bundle'),
+              to: tr(libraryKind === 'flat' ? 'badge.flat' : 'badge.bundle'),
+            }),
+          ),
+        )
+      }
+      var body = []
+      if (diff.truncated) {
+        body.push(h('div', { key: 'truncated', className: 'dsm-lib-note' }, h('p', { className: 'dsm-note' }, tr('updateDiff.truncated'))))
+      } else if (diff.identical) {
+        body.push(h('div', { key: 'same', className: 'dsm-lib-note' }, h('p', { className: 'dsm-note' }, tr(resourceChanged ? 'updateDiff.resourcesOnly' : 'updateDiff.none'))))
+      } else {
+        var rows = diff.lines
+        var capped = rows.length > 400
+        var shown = capped ? rows.slice(0, 400) : rows
+        body.push(
+          h(
+            'div',
+            { key: 'lines', className: 'dsm-diff-body' },
+            shown.map(function (line, index) {
+              var className = 'dsm-diff-line dsm-diff-line--' + (line.kind === 'add' ? 'add' : line.kind === 'del' ? 'del' : 'same')
+              var mark = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '
+              return h(
+                'div',
+                { key: index, className: className, 'data-diff': line.kind },
+                h('span', { className: 'dsm-diff-num' }, String(line.newNumber !== null ? line.newNumber : line.oldNumber !== null ? line.oldNumber : '')),
+                h('span', { className: 'dsm-diff-mark' }, mark),
+                h('span', { className: 'dsm-diff-text' }, line.text || ' '),
+              )
+            }),
+          ),
+        )
+        if (capped) {
+          body.push(h('div', { key: 'cap', className: 'dsm-lib-note' }, h('p', { className: 'dsm-note' }, tr('updateDiff.truncated'))))
+        }
+      }
+      if (changes.length > 0) {
+        body.push(
+          h(
+            'div',
+            { key: 'resource-changes', className: 'dsm-lib-note' },
+            h('p', { className: 'dsm-label' }, tr('updateDiff.resources')),
+            h(
+              'ul',
+              { className: 'dsm-resource-list' },
+              changes.map(function (change) {
+                var mark = change.kind === 'added' ? '+' : change.kind === 'removed' ? '-' : '~'
+                return h(
+                  'li',
+                  { key: change.path, className: 'dsm-resource-item', 'data-diff': change.kind },
+                  h('span', { className: 'dsm-diff-mark' }, mark),
+                  h('span', { className: 'dsm-resource-path' }, change.path),
+                  h('span', { className: 'dsm-resource-size' }, formatSize(change.size)),
+                )
+              }),
+            ),
+          ),
+        )
+      }
+      return h(
+        'div',
+        { className: 'dsm-diff', 'data-dsm': 'update-diff' },
+        h('div', { className: 'dsm-diff-head' }, headChildren),
+        body,
+      )
     }
 
     function LibraryRow(props) {
@@ -1459,6 +2621,8 @@ window.__ModuleLoader__.load({
       var busy = props.busy === true
       var disabled = busy || props.anyBusy === true
       var confirming = props.confirming === true
+      var invalid = status === 'invalid'
+      var selectable = props.selectable === true && !invalid && status !== 'installed'
       var confirmRef = React.useRef(null)
       var triggerRef = React.useRef(null)
       var wasConfirmingRef = React.useRef(false)
@@ -1478,8 +2642,18 @@ window.__ModuleLoader__.load({
       if (item.kind === 'flat') badges.push({ key: 'kind', text: tr('badge.flat'), tone: 'accent' })
       else if (item.kind === 'bundle') badges.push({ key: 'kind', text: tr('badge.bundle'), tone: 'accent' })
       if (installedLabel) badges.push({ key: 'installedIn', text: tr('available.installedIn', { root: installedLabel }) })
+      var stats = bundleStats(item.bundle)
+      if (stats && stats.count > 0) {
+        badges.push({
+          key: 'resources',
+          text: tr(stats.count === 1 ? 'badge.resourcesOne' : 'badge.resources', { count: stats.count }),
+          tone: 'muted',
+          title: formatSize(stats.bytes),
+        })
+      }
       var action = null
       if (status === 'installed') action = h('span', { className: 'dsm-badge dsm-badge--success' }, tr('badge.installed'))
+      else if (invalid) action = h('span', { className: 'dsm-badge dsm-badge--error' }, tr('badge.invalid'))
       else if (status === 'update') {
         action = confirming
           ? null
@@ -1533,12 +2707,31 @@ window.__ModuleLoader__.load({
       }
       var rowError = str(props.rowError)
       var canForce = props.force === true
+      var errors = arr(item.errors)
+        .filter(function (error) { return error && typeof error.message === 'string' })
+        .map(function (error) { return error.message })
+      var resourceChanged = invalid ? false : arr(item.bundle && item.bundle.files).length > 0
+      var confirmText = tr(resourceChanged ? 'available.confirmUpdateResources' : 'available.confirmUpdate')
+      var rowClass = 'dsm-row' + (invalid ? ' dsm-row--invalid' : '') + (selectable ? ' dsm-row--selectable' : '')
       return h(
         'div',
-        { className: 'dsm-row', 'data-dsm': 'library-row', 'data-skill': str(item.name) },
+        { className: rowClass, 'data-dsm': 'library-row', 'data-skill': str(item.name), 'data-status': status },
         h(
           'div',
           { className: 'dsm-row-main' },
+          selectable
+            ? h(
+                'div',
+                { className: 'dsm-select-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: props.selected === true,
+                  onChange: function () { props.onToggleSelect(item) },
+                  disabled: disabled,
+                  'aria-label': tr('available.selectRow', { name: str(item.name) }),
+                }),
+              )
+            : null,
           h(Monogram, { name: item.name }),
           h(
             'div',
@@ -1547,6 +2740,7 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'dsm-row-titleline' },
               h('span', { className: 'dsm-row-name' }, str(item.name) || '—'),
+              invalid ? h(KindTag, { tone: 'error' }, tr('badge.invalid')) : null,
               status === 'installed' ? h(KindTag, null, tr('badge.installed')) : null,
               status === 'update' ? h(KindTag, { tone: 'warn' }, tr('badge.update')) : null,
             ),
@@ -1555,48 +2749,110 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'dsm-row-badges' },
               badges.map(function (badge) {
-                return h(Badge, { key: badge.key, tone: badge.tone }, badge.text)
+                return h(Badge, { key: badge.key, tone: badge.tone, title: badge.title }, badge.text)
               }),
             ),
             status === 'conflict' ? h('p', { className: 'dsm-note dsm-note--warn' }, tr('available.installConflict')) : null,
+            item.bundle && typeof item.bundle === 'object'
+              ? h(
+                  'details',
+                  { className: 'dsm-bundle-details', 'data-dsm': 'bundle-details' },
+                  h(
+                    'summary',
+                    { className: 'dsm-bundle-summary' },
+                    tr('bundle.show') + ' · ' + tr('bundle.summary', {
+                      count: arr(item.bundle.files).length,
+                      size: formatSize(item.bundle.bytes),
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dsm-bundle-body' },
+                    arr(item.bundle.files).length > 0
+                      ? h(
+                          'ul',
+                          { className: 'dsm-resource-list' },
+                          arr(item.bundle.files).map(function (file) {
+                            return h(
+                              'li',
+                              { key: str(file && file.path), className: 'dsm-resource-item' },
+                              h('span', { className: 'dsm-resource-path' }, str(file && file.path)),
+                              h('span', { className: 'dsm-resource-size' }, formatSize(file && file.size)),
+                            )
+                          }),
+                        )
+                      : h('p', { className: 'dsm-note' }, tr('bundle.empty')),
+                    h('p', { className: 'dsm-hint' }, tr('bundle.trust')),
+                    item.bundle.truncated === true ? h('p', { className: 'dsm-note dsm-note--warn' }, tr('bundle.truncated')) : null,
+                    item.bundle.skipped
+                      ? h('p', { className: 'dsm-hint' }, tr('bundle.skipped', {
+                          symlinks: item.bundle.skipped.symlinks || 0,
+                          hidden: item.bundle.skipped.hidden || 0,
+                          special: item.bundle.skipped.special || 0,
+                        }))
+                      : null,
+                  ),
+                )
+              : null,
+            invalid
+              ? h(
+                  'div',
+                  { className: 'dsm-row-errors' },
+                  errors.length > 0
+                    ? errors.map(function (message, index) {
+                        return h('p', { key: index, className: 'dsm-field-error' }, message)
+                      })
+                    : h('p', { className: 'dsm-field-error' }, tr('available.invalidHint')),
+                )
+              : null,
           ),
           h('div', { className: 'dsm-row-actions' }, action),
         ),
         confirming
           ? h(
-              'div',
-              { className: 'dsm-confirm', role: 'group', 'aria-label': tr('aria.updateConfirmActions', { name: str(item.name) }) },
-              h('p', { className: 'dsm-confirm-text' }, tr('available.confirmUpdate')),
+              React.Fragment,
+              null,
               h(
                 'div',
-                { className: 'dsm-confirm-actions' },
+                { className: 'dsm-confirm', role: 'group', 'aria-label': tr('aria.updateConfirmActions', { name: str(item.name) }) },
+                h('p', { className: 'dsm-confirm-text' }, confirmText),
                 h(
-                  'button',
-                  {
-                    ref: confirmRef,
-                    type: 'button',
-                    className: 'dsm-btn dsm-btn--sm dsm-btn--accent',
-                    onClick: function () {
-                      props.onUpdateConfirm(item)
+                  'div',
+                  { className: 'dsm-confirm-actions' },
+                  h(
+                    'button',
+                    {
+                      ref: confirmRef,
+                      type: 'button',
+                      className: 'dsm-btn dsm-btn--sm dsm-btn--accent',
+                      onClick: function () {
+                        props.onUpdateConfirm(item)
+                      },
+                      disabled: disabled,
                     },
-                    disabled: disabled,
-                  },
-                  busy ? h(Spinner) : null,
-                  busy ? tr('action.replacing') : tr('action.replace'),
-                ),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'dsm-btn dsm-btn--sm dsm-btn--ghost',
-                    onClick: function () {
-                      props.onUpdateCancel()
+                    busy ? h(Spinner) : null,
+                    busy ? tr('action.replacing') : tr('action.replace'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dsm-btn dsm-btn--sm dsm-btn--ghost',
+                      onClick: function () {
+                        props.onUpdateCancel()
+                      },
+                      disabled: disabled,
                     },
-                    disabled: disabled,
-                  },
-                  tr('action.cancel'),
+                    tr('action.cancel'),
+                  ),
                 ),
               ),
+              h('div', { style: { padding: '0 16px 13px 64px' } }, h(UpdateDiff, {
+                tr: tr,
+                item: item,
+                libraryId: props.libraryId,
+                cwd: props.cwd,
+              })),
             )
           : null,
         rowError
@@ -1628,61 +2884,180 @@ window.__ModuleLoader__.load({
       var library = props.library || {}
       var skills = arr(library.skills)
       var q = str(props.query).trim()
+      var filter = str(props.filter) || 'all'
       var visible = []
-      for (var i = 0; i < skills.length; i++) if (rowMatches(skills[i], q)) visible.push(skills[i])
-      if (q && visible.length === 0) return null
+      for (var i = 0; i < skills.length; i++) {
+        if (rowMatches(skills[i], q) && libraryItemMatchesFilter(skills[i], filter)) visible.push(skills[i])
+      }
+      if ((q || filter !== 'all') && visible.length === 0) return null
+      var selection = props.selection && typeof props.selection === 'object' ? props.selection : {}
+      function rowKeyFor(item) {
+        return 'install:' + str(library.id) + ':' + (str(item.relPath) || str(item.name))
+      }
+      var selectable = []
+      var selectedItems = []
+      for (var s = 0; s < skills.length; s++) {
+        var candidate = skills[s]
+        var candidateStatus = str(candidate && candidate.status)
+        if (candidateStatus === 'installed' || candidateStatus === 'invalid') continue
+        selectable.push(candidate)
+        if (selection[rowKeyFor(candidate)] === true) selectedItems.push(candidate)
+      }
+      var allSelected = selectable.length > 0 && selectedItems.length === selectable.length
+      var updateItems = []
+      for (var u = 0; u < skills.length; u += 1) {
+        if (skills[u] && str(skills[u].status) === 'update') updateItems.push(skills[u])
+      }
       var missing = library.exists === false
       var label = str(library.label) || str(library.id) || ''
+      var bulkResult = props.bulkResult && props.bulkResult.libraryId === str(library.id) ? props.bulkResult : null
+      var children = []
+      children.push(h(
+        'div',
+        { key: 'head', className: 'dsm-lib-head' },
+        h(
+          'div',
+          { className: 'dsm-lib-titles' },
+          h('h3', { className: 'dsm-lib-title' }, label || '—'),
+          h('p', { className: 'dsm-lib-path', title: str(library.path) }, str(library.path) || ''),
+        ),
+        missing ? h('span', { className: 'dsm-badge dsm-badge--warn' }, tr('available.libraryMissingBadge')) : h('span', { className: 'dsm-badge dsm-badge--muted' }, countText(tr, skills.length)),
+      ))
+      if (!missing && selectable.length > 0) {
+        children.push(h(
+          'div',
+          { key: 'bulk', className: 'dsm-bulk-bar' },
+          h(
+            'label',
+            { className: 'dsm-check' },
+            h('input', {
+              type: 'checkbox',
+              checked: allSelected,
+              onChange: function () { props.onToggleAll(library, !allSelected) },
+              disabled: props.bulkBusy === true || props.anyBusy === true,
+              'aria-label': tr('available.selectAll', { library: label || str(library.id) }),
+            }),
+            h('span', { className: 'dsm-check-text' }, h('span', { className: 'dsm-note' }, tr('available.bulkHint'))),
+          ),
+          h(
+            'div',
+            { className: 'dsm-bulk-actions' },
+            updateItems.length > 0
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsm-btn dsm-btn--sm dsm-btn--accent-outline',
+                    onClick: function () { props.onBulkInstall(library, updateItems) },
+                    disabled: props.bulkBusy === true || props.anyBusy === true,
+                  },
+                  tr('action.updateAll') + ' (' + updateItems.length + ')',
+                )
+              : null,
+            selectedItems.length > 0
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsm-btn dsm-btn--sm dsm-btn--ghost',
+                    onClick: function () { props.onClearSelection(library) },
+                    disabled: props.bulkBusy === true || props.anyBusy === true,
+                  },
+                  tr('action.clearSelection'),
+                )
+              : null,
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsm-btn dsm-btn--sm dsm-btn--accent-outline',
+                onClick: function () { props.onBulkInstall(library, selectedItems) },
+                disabled: selectedItems.length === 0 || props.bulkBusy === true || props.anyBusy === true,
+              },
+              props.bulkBusy === true ? h(Spinner) : null,
+              selectedItems.length > 0
+                ? tr('action.applySelected') + ' (' + selectedItems.length + ')'
+                : tr('action.applySelected'),
+            ),
+          ),
+        ))
+      }
+      if (bulkResult) {
+        children.push(h(
+          'div',
+          { key: 'bulk-result', className: 'dsm-lib-note' },
+          h(
+            'div',
+            { className: 'dsm-summary', 'data-dsm': 'bulk-result' },
+            h(
+              'p',
+              { className: 'dsm-label' },
+              tr(bulkResult.failed > 0 ? 'available.bulkSummary' : 'available.bulkDone', {
+                ok: bulkResult.ok,
+                count: bulkResult.results.length,
+                failed: bulkResult.failed,
+              }),
+            ),
+            arr(bulkResult.results).map(function (result, index) {
+              return h(
+                'div',
+                { key: index, className: 'dsm-summary-line' },
+                h(Badge, { tone: result.ok === true ? 'success' : 'error' }, tr(result.ok === true ? 'badge.installed' : 'badge.invalid')),
+                h('span', { className: 'dsm-resource-path' }, str(result.relPath)),
+                result.ok === true ? null : h('span', { className: 'dsm-note dsm-note--error' }, str(result.error) || str(result.status)),
+              )
+            }),
+          ),
+        ))
+      }
+      if (missing) {
+        children.push(h('div', { key: 'missing', className: 'dsm-lib-note' }, h('p', { className: 'dsm-note' }, tr('available.libraryMissing', { path: str(library.path) }))))
+      } else if (visible.length === 0) {
+        children.push(h('div', { key: 'empty', className: 'dsm-lib-note' }, h('p', { className: 'dsm-note' }, filter !== 'all' ? tr('filter.empty') : tr('available.libraryEmpty'))))
+      } else {
+        children.push(h(
+          'div',
+          { key: 'body', className: 'dsm-lib-body' },
+          visible.map(function (item) {
+            var key = str(item.relPath) || str(item.name)
+            var rowKey = 'install:' + str(library.id) + ':' + key
+            return h(LibraryRow, {
+              key: key,
+              tr: tr,
+              item: item,
+              libraryId: str(library.id),
+              cwd: props.cwd,
+              rootLabels: props.rootLabels,
+              selectable: true,
+              selected: selection[rowKey] === true,
+              onToggleSelect: function (target) {
+                props.onToggleSelect(library, target)
+              },
+              busy: props.busyKey === rowKey,
+              anyBusy: props.busyKey !== null,
+              confirming: props.confirmUpdate === rowKey,
+              rowError: props.rowErrors[rowKey] || '',
+              force: props.rowForce[rowKey] === true,
+              onInstall: function (target, options) {
+                props.onInstall(library, target, options)
+              },
+              onUpdateStart: function (target) {
+                props.onUpdateStart(library, target, rowKey)
+              },
+              onUpdateConfirm: function (target) {
+                props.onUpdateConfirm(library, target, rowKey)
+              },
+              onUpdateCancel: props.onUpdateCancel,
+            })
+          }),
+        ))
+      }
       return h(
         'section',
         { className: 'dsm-card', 'aria-label': tr('aria.library', { label: label }), 'data-dsm': 'library-card', 'data-library': str(library.id) },
-        h(
-          'div',
-          { className: 'dsm-lib-head' },
-          h(
-            'div',
-            { className: 'dsm-lib-titles' },
-            h('h3', { className: 'dsm-lib-title' }, label || '—'),
-            h('p', { className: 'dsm-lib-path', title: str(library.path) }, str(library.path) || ''),
-          ),
-          missing ? h('span', { className: 'dsm-badge dsm-badge--warn' }, tr('available.libraryMissingBadge')) : h('span', { className: 'dsm-badge dsm-badge--muted' }, countText(tr, skills.length)),
-        ),
-        missing
-          ? h('div', { className: 'dsm-lib-note' }, h('p', { className: 'dsm-note' }, tr('available.libraryMissing', { path: str(library.path) })))
-          : visible.length === 0
-            ? h('div', { className: 'dsm-lib-note' }, h('p', { className: 'dsm-note' }, tr('available.libraryEmpty')))
-            : h(
-                'div',
-                { className: 'dsm-lib-body' },
-                visible.map(function (item) {
-                  var key = str(item.relPath) || str(item.name)
-                  var rowKey = 'install:' + str(library.id) + ':' + key
-                  return h(LibraryRow, {
-                    key: key,
-                    tr: tr,
-                    item: item,
-                    rootLabels: props.rootLabels,
-                    busy: props.busyKey === rowKey,
-                    anyBusy: props.busyKey !== null,
-                    confirming: props.confirmUpdate === rowKey,
-                    rowError: props.rowErrors[rowKey] || '',
-                    force: props.rowForce[rowKey] === true,
-                    onInstall: function (target, options) {
-                      props.onInstall(library, target, options)
-                    },
-                    onUpdateStart: function (target) {
-                      props.onUpdateStart(library, target, rowKey)
-                    },
-                    onUpdateConfirm: function (target) {
-                      props.onUpdateConfirm(library, target, rowKey)
-                    },
-                    onUpdateCancel: props.onUpdateCancel,
-                  })
-                }),
-              ),
+        children,
       )
     }
-
     function CatalogGroup(props) {
       var tr = props.tr
       var entries = arr(props.entries)
@@ -1759,6 +3134,10 @@ window.__ModuleLoader__.load({
       var tr = props.tr
       var data = props.data
       var query = props.query
+      var availFilter = str(props.availFilter) || 'all'
+      var filterActive = availFilter !== 'all'
+      var libraryFilter = str(props.libraryFilter) || 'all'
+      var libraryFilterActive = libraryFilter !== 'all'
       var libraries = arr(data && data.libraries)
       var catalog = data && data.catalog && typeof data.catalog === 'object' ? data.catalog : { available: false, error: null, entries: [] }
       var installed = {}
@@ -1778,21 +3157,28 @@ window.__ModuleLoader__.load({
       }
       var q = str(query).trim()
       var libraryCards = libraries.filter(function (library) {
-        if (!q) return true
+        if (libraryFilterActive && str(library && library.id) !== libraryFilter) return false
         var list = arr(library && library.skills)
-        for (var k = 0; k < list.length; k++) if (rowMatches(list[k], q)) return true
-        return false
+        if (q) {
+          var queryHit = false
+          for (var k = 0; k < list.length; k++) if (rowMatches(list[k], q)) { queryHit = true; break }
+          if (!queryHit) return false
+        }
+        if (filterActive) {
+          for (var f = 0; f < list.length; f++) if (libraryItemMatchesFilter(list[f], availFilter)) return true
+          return false
+        }
+        return true
       })
       var hasLibraries = libraryCards.length > 0
-      var hasCatalog = catalog.available === true && catalogEntries.length > 0
+      var hasCatalog = !filterActive && !libraryFilterActive && catalog.available === true && catalogEntries.length > 0
       var catalogNode = null
-      if (catalog.available !== true) {
-        catalogNode = h('p', { className: 'dsm-note' }, tr('available.catalogUnavailable'))
-      } else if (!q || catalogEntries.length > 0 || entries.length === 0) {
-        // Plugin-provided skills stay visible even when this host-scope view
-        // cannot prove coverage of the local roots; the note below explains
-        // that only the session catalog can confirm local writes.
-        catalogNode = h(CatalogGroup, { key: 'catalog', tr: tr, entries: catalogEntries, hostScope: !catalogCoversLocal })
+      if (!filterActive && !libraryFilterActive) {
+        if (catalog.available !== true) {
+          catalogNode = h('p', { className: 'dsm-note' }, tr('available.catalogUnavailable'))
+        } else if (!q || catalogEntries.length > 0 || entries.length === 0) {
+          catalogNode = h(CatalogGroup, { key: 'catalog', tr: tr, entries: catalogEntries, hostScope: !catalogCoversLocal })
+        }
       }
       function panel(children) {
         return h(
@@ -1802,12 +3188,11 @@ window.__ModuleLoader__.load({
         )
       }
       if (!hasLibraries && !hasCatalog) {
-        if (q && (libraries.length > 0 || entries.length > 0)) {
-          return panel(h(EmptyState, { title: tr('search.empty'), body: tr('search.emptyHint'), icon: h(IconSearch) }))
+        if ((q || filterActive || libraryFilterActive) && (libraries.length > 0 || entries.length > 0)) {
+          if (q) return panel(h(EmptyState, { title: tr('search.empty'), body: tr('search.emptyHint'), icon: h(IconSearch) }))
+          return panel(h(EmptyState, { title: tr('filter.empty'), body: tr('filter.emptyHint'), icon: h(IconSearch) }))
         }
-        if (catalog.available === true && !catalogCoversLocal) {
-          // The plugin catalog exists but the host scope cannot see the local
-          // roots: show the explanatory group instead of a misleading empty state.
+        if (!filterActive && !libraryFilterActive && catalog.available === true && !catalogCoversLocal) {
           if (catalogNode !== null) return panel(catalogNode)
         }
         return panel(h(
@@ -1837,6 +3222,11 @@ window.__ModuleLoader__.load({
                 tr: tr,
                 library: library,
                 query: query,
+                filter: availFilter,
+                cwd: props.cwd,
+                selection: props.selection,
+                bulkBusy: props.busyKey === 'bulk:' + str(library && library.id),
+                bulkResult: props.bulkResult,
                 rootLabels: rootLabels(data),
                 busyKey: props.busyKey,
                 confirmUpdate: props.confirmUpdate,
@@ -1846,6 +3236,10 @@ window.__ModuleLoader__.load({
                 onUpdateStart: props.onUpdateStart,
                 onUpdateConfirm: props.onUpdateConfirm,
                 onUpdateCancel: props.onUpdateCancel,
+                onToggleSelect: props.onToggleSelect,
+                onToggleAll: props.onToggleAll,
+                onClearSelection: props.onClearSelection,
+                onBulkInstall: props.onBulkInstall,
               })
             }),
           ),
@@ -1854,7 +3248,6 @@ window.__ModuleLoader__.load({
       if (catalogNode !== null) body.push(h('div', { key: 'catalog-slot' }, catalogNode))
       return panel(body)
     }
-
     // -----------------------------------------------------------------------
     // Add/Edit editor
     // -----------------------------------------------------------------------
@@ -1894,6 +3287,380 @@ window.__ModuleLoader__.load({
       return payload
     }
 
+    function ResourcesPanel(props) {
+      var tr = props.tr
+      var source = props.source || {}
+      var target = props.target || {}
+      var cwd = props.cwd
+      var filesState = React.useState(arr(source.bundle && source.bundle.files))
+      var files = filesState[0]
+      var setFiles = filesState[1]
+      var selectedState = React.useState('')
+      var selected = selectedState[0]
+      var setSelected = selectedState[1]
+      var detailState = React.useState(null)
+      var detail = detailState[0]
+      var setDetail = detailState[1]
+      var statusState = React.useState('idle')
+      var status = statusState[0]
+      var setStatus = statusState[1]
+      var textState = React.useState('')
+      var text = textState[0]
+      var setText = textState[1]
+      var savedTextState = React.useState('')
+      var savedText = savedTextState[0]
+      var setSavedText = savedTextState[1]
+      var errorState = React.useState('')
+      var error = errorState[0]
+      var setError = errorState[1]
+      var noticeState = React.useState('')
+      var notice = noticeState[0]
+      var setNotice = noticeState[1]
+      var busyState = React.useState(false)
+      var busy = busyState[0]
+      var setBusy = busyState[1]
+      var newPathState = React.useState('')
+      var newPath = newPathState[0]
+      var setNewPath = newPathState[1]
+      var confirmState = React.useState(false)
+      var confirm = confirmState[0]
+      var setConfirm = confirmState[1]
+      var seqRef = React.useRef(0)
+      var mountedRef = React.useRef(true)
+      React.useEffect(function () {
+        mountedRef.current = true
+        return function () {
+          mountedRef.current = false
+        }
+      }, [])
+
+      function baseParams() {
+        return (
+          'rootId=' +
+          encodeURIComponent(str(target.rootId)) +
+          '&relPath=' +
+          encodeURIComponent(str(target.relPath))
+        )
+      }
+
+      function openResource(path) {
+        var file = str(path)
+        if (!file) return
+        seqRef.current += 1
+        var seq = seqRef.current
+        setSelected(file)
+        setStatus('loading')
+        setDetail(null)
+        setError('')
+        setNotice('')
+        setConfirm(false)
+        var url = withCwdPath(API_BASE + '/api/resource?' + baseParams() + '&file=' + encodeURIComponent(file), cwd)
+        fetchJson(url)
+          .then(function (response) {
+            if (!mountedRef.current || seqRef.current !== seq) return
+            var body = response.body
+            if (response.ok && body && body.ok === true && body.resource && typeof body.resource === 'object') {
+              setDetail(body.resource)
+              setText(str(body.resource.content))
+              setSavedText(str(body.resource.content))
+              setStatus('ready')
+              return
+            }
+            setStatus('error')
+            setError(envelopeMessage(body) || tr('resources.loadError'))
+          })
+          .then(null, function (networkError) {
+            if (!mountedRef.current || seqRef.current !== seq) return
+            setStatus('error')
+            setError(networkMessage(networkError, tr))
+          })
+      }
+
+      function rememberFile(path, size, sha) {
+        setFiles(function (previous) {
+          var list = arr(previous).slice()
+          var found = false
+          for (var i = 0; i < list.length; i += 1) {
+            if (str(list[i] && list[i].path) === path) {
+              list[i] = { path: path, size: size, sha256: sha }
+              found = true
+              break
+            }
+          }
+          if (!found) list.push({ path: path, size: size, sha256: sha })
+          list.sort(function (a, b) {
+            var ap = str(a && a.path)
+            var bp = str(b && b.path)
+            return ap < bp ? -1 : ap > bp ? 1 : 0
+          })
+          return list
+        })
+      }
+
+      function changed() {
+        if (typeof props.onChanged === 'function') props.onChanged()
+      }
+
+      function saveResource() {
+        if (!detail || busy) return
+        var file = str(detail.path)
+        if (!file) return
+        setBusy(true)
+        setError('')
+        setNotice('')
+        var payload = {
+          rootId: str(target.rootId),
+          relPath: str(target.relPath),
+          file: file,
+          content: text,
+        }
+        if (str(detail.sha256)) payload.expectedSha256 = str(detail.sha256)
+        postJson(withCwdPath('/api/resource-save', cwd), payload)
+          .then(function (response) {
+            if (!mountedRef.current) return
+            var body = response.body || {}
+            if (response.ok && body.ok === true && body.resource) {
+              setDetail(body.resource)
+              setSavedText(text)
+              rememberFile(file, body.resource.size, body.resource.sha256)
+              setNotice(tr('resources.saved', { file: file }))
+              changed()
+              return
+            }
+            setError(envelopeMessage(body) || tr('resources.saveError'))
+          })
+          .then(null, function (networkError) {
+            if (!mountedRef.current) return
+            setError(networkMessage(networkError, tr))
+          })
+          .then(function () {
+            if (mountedRef.current) setBusy(false)
+          })
+      }
+
+      function deleteResource() {
+        if (!detail || busy) return
+        var file = str(detail.path)
+        if (!file) return
+        setBusy(true)
+        setError('')
+        setNotice('')
+        var payload = {
+          rootId: str(target.rootId),
+          relPath: str(target.relPath),
+          file: file,
+          expectedSha256: str(detail.sha256),
+        }
+        postJson(withCwdPath('/api/resource-delete', cwd), payload)
+          .then(function (response) {
+            if (!mountedRef.current) return
+            var body = response.body || {}
+            if (response.ok && body.ok === true) {
+              setFiles(function (previous) {
+                return arr(previous).filter(function (entry) {
+                  return str(entry && entry.path) !== file
+                })
+              })
+              setSelected('')
+              setDetail(null)
+              setStatus('idle')
+              setConfirm(false)
+              setText('')
+              setSavedText('')
+              setNotice(tr('resources.deleted', { file: file }))
+              changed()
+              return
+            }
+            setError(envelopeMessage(body) || tr('resources.deleteError'))
+          })
+          .then(null, function (networkError) {
+            if (!mountedRef.current) return
+            setError(networkMessage(networkError, tr))
+          })
+          .then(function () {
+            if (mountedRef.current) setBusy(false)
+          })
+      }
+
+      function startCreate() {
+        var path = str(newPath).trim()
+        if (!path) return
+        seqRef.current += 1
+        setSelected(path)
+        setDetail({ path: path, content: '', sha256: '', size: 0 })
+        setText('')
+        setSavedText('')
+        setStatus('ready')
+        setError('')
+        setNotice('')
+        setConfirm(false)
+        setNewPath('')
+      }
+
+      var dirty = status === 'ready' && detail !== null && text !== savedText
+      var children = []
+      children.push(h(
+        'div',
+        { key: 'head', className: 'dsm-label-row' },
+        h('h3', { className: 'dsm-eyebrow' }, tr('resources.title')),
+        h('span', { className: 'dsm-note' }, tr('resources.hint')),
+      ))
+      if (files.length > 0) {
+        children.push(h(
+          'ul',
+          { key: 'files', className: 'dsm-resource-list' },
+          files.map(function (file) {
+            var path = str(file && file.path)
+            return h(
+              'li',
+              { key: path, className: 'dsm-resource-item', 'data-active': selected === path ? 'true' : 'false' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsm-resource-btn',
+                  onClick: function () { openResource(path) },
+                  disabled: busy,
+                  'aria-label': tr('resources.contents', { file: path }),
+                },
+                h('span', { className: 'dsm-resource-path' }, path),
+                h('span', { className: 'dsm-resource-size' }, formatSize(file && file.size)),
+              ),
+            )
+          }),
+        ))
+      } else {
+        children.push(h('p', { key: 'empty', className: 'dsm-note' }, tr('resources.empty')))
+      }
+      if (status === 'loading') {
+        children.push(h('div', { key: 'loading', className: 'dsm-validation', role: 'status' }, h(Spinner), h('span', null, tr('resources.loading', { file: selected }))))
+      } else if (status === 'error') {
+        children.push(h(
+          'div',
+          { key: 'load-error', className: 'dsm-viewer-text' },
+          h('p', { className: 'dsm-note dsm-note--error', role: 'alert' }, error || tr('resources.loadError')),
+          h(
+            'button',
+            { type: 'button', className: 'dsm-btn dsm-btn--sm dsm-btn--ghost', onClick: function () { openResource(selected) } },
+            tr('action.retry'),
+          ),
+        ))
+      } else if (status === 'ready' && detail !== null) {
+        var file = str(detail.path)
+        children.push(h(
+          'div',
+          { key: 'editor', className: 'dsm-field' },
+          h(
+            'div',
+            { className: 'dsm-label-row' },
+            h('span', { className: 'dsm-label' }, file),
+            dirty ? h('span', { className: 'dsm-badge dsm-badge--warn' }, tr('resources.dirty')) : null,
+          ),
+          h('textarea', {
+            className: 'dsm-textarea dsm-textarea--body',
+            rows: 10,
+            value: text,
+            disabled: busy,
+            spellCheck: false,
+            'aria-label': tr('resources.contents', { file: file }),
+            'data-dsm': 'resource-content',
+            onChange: function (event) { setText(event.target.value); setError(''); setNotice('') },
+            onKeyDown: function (event) {
+              if ((event.metaKey || event.ctrlKey) && event.key === 's') {
+                event.preventDefault()
+                saveResource()
+              }
+            },
+          }),
+          h('p', { className: 'dsm-hint' }, tr('resources.dirtyHint')),
+          error ? h('p', { className: 'dsm-note dsm-note--error', role: 'alert' }, error) : null,
+          notice ? h('p', { className: 'dsm-note', role: 'status' }, notice) : null,
+          confirm
+            ? h(
+                'div',
+                { className: 'dsm-confirm', style: { padding: '0' }, role: 'group', 'aria-label': tr('resources.deleteConfirm', { file: file }) },
+                h('p', { className: 'dsm-confirm-text' }, tr('resources.deleteConfirm', { file: file })),
+                h(
+                  'div',
+                  { className: 'dsm-confirm-actions' },
+                  h(
+                    'button',
+                    { type: 'button', className: 'dsm-btn dsm-btn--sm dsm-btn--danger', onClick: deleteResource, disabled: busy },
+                    busy ? h(Spinner) : null,
+                    tr('action.deleteResource'),
+                  ),
+                  h(
+                    'button',
+                    { type: 'button', className: 'dsm-btn dsm-btn--sm dsm-btn--ghost', onClick: function () { setConfirm(false) }, disabled: busy },
+                    tr('action.cancel'),
+                  ),
+                ),
+              )
+            : h(
+                'div',
+                { className: 'dsm-editor-actions' },
+                str(detail.sha256)
+                  ? h(
+                      'button',
+                      { type: 'button', className: 'dsm-btn dsm-btn--sm dsm-btn--danger', onClick: function () { setConfirm(true) }, disabled: busy },
+                      h(IconTrash),
+                      tr('action.deleteResource'),
+                    )
+                  : null,
+                h(
+                  'button',
+                  { type: 'button', className: 'dsm-btn dsm-btn--sm dsm-btn--accent', onClick: saveResource, disabled: busy || !dirty, 'data-dsm': 'resource-save' },
+                  busy ? h(Spinner) : null,
+                  busy ? tr('action.savingResource') : tr('action.saveResource'),
+                ),
+              ),
+        ))
+      } else if (error) {
+        children.push(h('p', { key: 'error', className: 'dsm-note dsm-note--error', role: 'alert' }, error))
+      } else {
+        children.push(h('p', { key: 'select', className: 'dsm-note' }, tr('resources.select')))
+      }
+      children.push(h(
+        'div',
+        { key: 'create', className: 'dsm-field' },
+        h('label', { className: 'dsm-label', htmlFor: 'dsm-new-resource' }, tr('resources.newPath')),
+        h(
+          'div',
+          { className: 'dsm-row2' },
+          h('input', {
+            id: 'dsm-new-resource',
+            className: 'dsm-input',
+            type: 'text',
+            value: newPath,
+            placeholder: tr('resources.newPathPlaceholder'),
+            spellCheck: false,
+            disabled: busy,
+            onChange: function (event) { setNewPath(event.target.value) },
+            onKeyDown: function (event) {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                startCreate()
+              }
+            },
+          }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dsm-btn dsm-btn--outline',
+              onClick: startCreate,
+              disabled: busy || str(newPath).trim() === '',
+            },
+            tr('action.createResource'),
+          ),
+        ),
+      ))
+      return h(
+        'section',
+        { className: 'dsm-editor-resources', 'data-dsm': 'resources-panel', 'aria-label': tr('resources.title') },
+        children,
+      )
+    }
     function SkillEditor(props) {
       var tr = props.tr
       var mode = props.mode === 'edit' ? 'edit' : 'create'
@@ -2412,6 +4179,17 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
+        mode === 'edit' && props.source && props.source.kind === 'bundle'
+          ? h(ResourcesPanel, {
+              tr: tr,
+              source: props.source,
+              target: target,
+              cwd: props.cwd,
+              onChanged: function () {
+                if (typeof props.onResourceChanged === 'function') props.onResourceChanged()
+              },
+            })
+          : null,
       )
     }
 
@@ -2439,6 +4217,42 @@ window.__ModuleLoader__.load({
         var queryState = React.useState('')
         var query = queryState[0]
         var setQuery = queryState[1]
+        var filterState = React.useState('all')
+        var filter = filterState[0]
+        var setFilter = filterState[1]
+        var sortState = React.useState('name')
+        var sort = sortState[0]
+        var setSort = sortState[1]
+        var availFilterState = React.useState('all')
+        var availFilter = availFilterState[0]
+        var setAvailFilter = availFilterState[1]
+        var rootFilterState = React.useState('all')
+        var rootFilter = rootFilterState[0]
+        var setRootFilter = rootFilterState[1]
+        var libraryFilterState = React.useState('all')
+        var libraryFilter = libraryFilterState[0]
+        var setLibraryFilter = libraryFilterState[1]
+        var viewerState = React.useState(null)
+        var viewer = viewerState[0]
+        var setViewer = viewerState[1]
+        var selectionState = React.useState({})
+        var selection = selectionState[0]
+        var setSelection = selectionState[1]
+        var bulkResultState = React.useState(null)
+        var bulkResult = bulkResultState[0]
+        var setBulkResult = bulkResultState[1]
+        var trashConfirmState = React.useState(null)
+        var trashConfirm = trashConfirmState[0]
+        var setTrashConfirm = trashConfirmState[1]
+        var trashBusyState = React.useState(null)
+        var trashBusy = trashBusyState[0]
+        var setTrashBusy = trashBusyState[1]
+        var trashErrorIdState = React.useState(null)
+        var trashErrorId = trashErrorIdState[0]
+        var setTrashErrorId = trashErrorIdState[1]
+        var trashErrorState = React.useState('')
+        var trashError = trashErrorState[0]
+        var setTrashError = trashErrorState[1]
         var editorState = React.useState(null)
         var editor = editorState[0]
         var setEditor = editorState[1]
@@ -2466,6 +4280,7 @@ window.__ModuleLoader__.load({
         var mountedRef = React.useRef(true)
         var loadSeqRef = React.useRef(0)
         var editorSeqRef = React.useRef(0)
+        var viewerSeqRef = React.useRef(0)
         var addRef = React.useRef(null)
         var rootRef = React.useRef(null)
         var refocusListRef = React.useRef(false)
@@ -2788,6 +4603,237 @@ window.__ModuleLoader__.load({
           deleteSkill(skill, key)
         }
 
+        function startView(skill) {
+          viewerSeqRef.current += 1
+          var seq = viewerSeqRef.current
+          setConfirmDelete(null)
+          setConfirmUpdate(null)
+          setMessage(null)
+          setEditor(null)
+          setViewer({ seq: seq, status: 'loading', skill: skill, detail: null, error: '' })
+          var url = withCwdPath(
+            API_BASE +
+              '/api/skill?rootId=' +
+              encodeURIComponent(str(skill && skill.rootId)) +
+              '&relPath=' +
+              encodeURIComponent(str(skill && skill.relPath)),
+            cwd,
+          )
+          fetchJson(url)
+            .then(function (response) {
+              if (!mountedRef.current || viewerSeqRef.current !== seq) return
+              var body = response.body
+              if (response.ok && body && body.ok === true && body.skill && typeof body.skill === 'object') {
+                setViewer({ seq: seq, status: 'ready', skill: skill, detail: body.skill, error: '' })
+                return
+              }
+              var text = envelopeMessage(body)
+              if (!text && response.status > 0) text = tr('viewer.error.http', { status: response.status })
+              setViewer({ seq: seq, status: 'error', skill: skill, detail: null, error: text || tr('viewer.loadError') })
+            })
+            .then(null, function (error) {
+              if (!mountedRef.current || viewerSeqRef.current !== seq) return
+              setViewer({ seq: seq, status: 'error', skill: skill, detail: null, error: networkMessage(error, tr) })
+            })
+        }
+
+        function closeViewer() {
+          viewerSeqRef.current += 1
+          setViewer(null)
+        }
+
+        function findInstalledByRelPath(rootId, relPath) {
+          var list = arr(data && data.skills)
+          for (var i = 0; i < list.length; i += 1) {
+            var skill = list[i]
+            if (skill && str(skill.rootId) === str(rootId) && str(skill.relPath) === str(relPath)) return skill
+          }
+          return null
+        }
+
+        function restoreEntry(entry, options) {
+          var opts = options || {}
+          if (busyKey !== null) return
+          var id = str(entry && entry.id)
+          if (!id) return
+          var name = str(entry && entry.name) || str(entry && entry.relPath) || id
+          setBusyKey('restore:' + id)
+          setTrashBusy(id)
+          setTrashErrorId(id)
+          setTrashError('')
+          setMessage(null)
+          var payload = { id: id }
+          if (opts.overwrite === true) {
+            payload.overwrite = true
+            payload.expectedSha256 = str(opts.expectedSha256)
+          }
+          postJson(withCwdPath('/api/restore', cwd), payload)
+            .then(function (response) {
+              if (!mountedRef.current) return
+              var body = response.body || {}
+              if (response.ok && body.ok === true) {
+                setTrashConfirm(null)
+                setTrashError('')
+                setMessage({ text: tr('trash.restored', { name: name }), tone: 'ok' })
+                return loadState(true)
+              }
+              setTrashError(envelopeMessage(body) || tr('trash.failed', { name: name }))
+              return null
+            })
+            .then(null, function (error) {
+              if (!mountedRef.current) return
+              setTrashError(networkMessage(error, tr))
+            })
+            .then(function () {
+              if (!mountedRef.current) return
+              setBusyKey(null)
+              setTrashBusy(null)
+            })
+        }
+
+        function requestRestore(entry) {
+          if (busyKey !== null || !entry) return
+          var existing = findInstalledByRelPath(entry.rootId, entry.relPath)
+          if (existing) {
+            setTrashConfirm(entry)
+            setMessage(null)
+            return
+          }
+          restoreEntry(entry, {})
+        }
+
+        function confirmRestore(entry) {
+          if (busyKey !== null || !entry) return
+          var existing = findInstalledByRelPath(entry.rootId, entry.relPath)
+          if (!existing) {
+            setTrashConfirm(null)
+            restoreEntry(entry, {})
+            return
+          }
+          restoreEntry(entry, { overwrite: true, expectedSha256: str(existing.sha256) })
+        }
+
+        function selectionKeyFor(libraryId, item) {
+          return 'install:' + str(libraryId) + ':' + (str(item && item.relPath) || str(item && item.name))
+        }
+
+        function toggleSelection(library, item) {
+          var key = selectionKeyFor(library && library.id, item)
+          setSelection(function (previous) {
+            var next = merged({}, previous)
+            if (next[key]) delete next[key]
+            else next[key] = true
+            return next
+          })
+          setBulkResult(null)
+        }
+
+        function toggleAllSelection(library, value) {
+          var libraryId = str(library && library.id)
+          var list = arr(library && library.skills)
+          setSelection(function (previous) {
+            var next = merged({}, previous)
+            for (var i = 0; i < list.length; i += 1) {
+              var item = list[i]
+              var status = str(item && item.status)
+              if (status === 'installed' || status === 'invalid') continue
+              var key = selectionKeyFor(libraryId, item)
+              if (value) next[key] = true
+              else delete next[key]
+            }
+            return next
+          })
+          setBulkResult(null)
+        }
+
+        function clearSelectionFor(libraryId) {
+          var prefix = 'install:' + str(libraryId) + ':'
+          setSelection(function (previous) {
+            var next = {}
+            for (var key in previous) {
+              if (!hasOwn(previous, key)) continue
+              if (key.indexOf(prefix) !== 0) next[key] = previous[key]
+            }
+            return next
+          })
+        }
+
+        function bulkInstall(library, items) {
+          var list = arr(items)
+          if (list.length === 0 || busyKey !== null) return
+          var libraryId = str(library && library.id)
+          setBusyKey('bulk:' + libraryId)
+          setMessage(null)
+          setBulkResult(null)
+          var payloadItems = []
+          for (var i = 0; i < list.length; i += 1) {
+            var item = list[i]
+            var itemPayload = { relPath: str(item && item.relPath) }
+            var status = str(item && item.status)
+            if (status === 'update') {
+              var installed = item && item.installed && typeof item.installed === 'object' ? item.installed : {}
+              itemPayload.overwrite = true
+              itemPayload.expectedSha256 = str(installed.sha256)
+            } else if (status === 'conflict') {
+              itemPayload.force = true
+            }
+            payloadItems.push(itemPayload)
+          }
+          postJson(withCwdPath('/api/install-batch', cwd), { libraryId: libraryId, items: payloadItems })
+            .then(function (response) {
+              if (!mountedRef.current) return null
+              var body = response.body || {}
+              if (response.ok && body.ok === true && isArray(body.results)) {
+                var results = body.results
+                var okCount = 0
+                var failed = 0
+                var errors = {}
+                var forces = {}
+                for (var r = 0; r < results.length; r += 1) {
+                  var result = results[r] || {}
+                  var rowKey = 'install:' + libraryId + ':' + str(result.relPath)
+                  if (result.ok === true) {
+                    okCount += 1
+                    continue
+                  }
+                  failed += 1
+                  var errorPayload = result.error && typeof result.error === 'object' ? result.error : null
+                  var message = errorPayload ? str(errorPayload.message) : str(result.error)
+                  if (!message) message = tr('error.installFailed')
+                  errors[rowKey] = message
+                  var errorCode = errorPayload ? str(errorPayload.code) : ''
+                  if (result.status === 409 && (errorCode === 'duplicate-name' || errorCode === 'alias-collision')) {
+                    forces[rowKey] = true
+                  }
+                }
+                setBulkResult({ libraryId: libraryId, results: results, ok: okCount, failed: failed })
+                setMessage({
+                  text: tr(failed > 0 ? 'available.bulkSummary' : 'available.bulkDone', { ok: okCount, count: results.length, failed: failed }),
+                  tone: failed > 0 ? 'warn' : 'ok',
+                })
+                clearSelectionFor(libraryId)
+                return loadState(true).then(function () {
+                  if (!mountedRef.current) return
+                  if (Object.keys(errors).length > 0) setRowErrors(errors)
+                  if (Object.keys(forces).length > 0) setRowForce(forces)
+                })
+              }
+              setMessage({
+                text: envelopeMessage(body) || tr('error.installFailed'),
+                tone: 'error',
+              })
+              return null
+            })
+            .then(null, function (error) {
+              if (!mountedRef.current) return
+              setMessage({ text: networkMessage(error, tr), tone: 'error' })
+            })
+            .then(function () {
+              if (!mountedRef.current) return
+              setBusyKey(null)
+            })
+        }
+
         function onKeyDown(event) {
           if (!event || event.key !== 'Escape') return
           if (editor !== null) {
@@ -2797,7 +4843,19 @@ window.__ModuleLoader__.load({
             closeEditor()
             return
           }
+          if (viewer !== null) {
+            event.preventDefault()
+            event.stopPropagation()
+            closeViewer()
+            return
+          }
           if (busyKey !== null) return
+          if (trashConfirm !== null) {
+            event.preventDefault()
+            event.stopPropagation()
+            setTrashConfirm(null)
+            return
+          }
           if (confirmDelete !== null) {
             event.preventDefault()
             event.stopPropagation()
@@ -2815,7 +4873,7 @@ window.__ModuleLoader__.load({
         var cwd = typeof getCwd === 'function' ? getCwd() : null
         var canAdd = phase === 'ready' && roots.length > 0 && editor === null
         var heroActions = []
-        if (editor === null) {
+        if (editor === null && viewer === null) {
           heroActions.push(
             h(
               'button',
@@ -2853,6 +4911,21 @@ window.__ModuleLoader__.load({
           )
         }
 
+        var resolutionMapsView = resolutionMaps(data && data.resolution)
+        var servedKnown = resolutionMapsView.served !== null
+        var effectiveFilter = filter === 'served' && !servedKnown ? 'all' : filter
+        var rootIdsAvailable = {}
+        var rootList = arr(data && data.roots)
+        for (var ri = 0; ri < rootList.length; ri += 1) {
+          if (rootList[ri] && typeof rootList[ri].id === 'string') rootIdsAvailable[rootList[ri].id] = true
+        }
+        var effectiveRootFilter = rootFilter !== 'all' && hasOwn(rootIdsAvailable, rootFilter) ? rootFilter : 'all'
+        var libraryIdsAvailable = {}
+        var libraryList = arr(data && data.libraries)
+        for (var li = 0; li < libraryList.length; li += 1) {
+          if (libraryList[li] && typeof libraryList[li].id === 'string') libraryIdsAvailable[libraryList[li].id] = true
+        }
+        var effectiveLibraryFilter = libraryFilter !== 'all' && hasOwn(libraryIdsAvailable, libraryFilter) ? libraryFilter : 'all'
         var content = null
         if (editor !== null) {
           if (editor.status === 'loading') {
@@ -2908,11 +4981,15 @@ window.__ModuleLoader__.load({
               tr: tr,
               mode: editor.mode,
               draft: editor.draft,
+              source: editor.mode === 'edit' ? editor.skill || null : null,
               target: editor.target || {},
               roots: roots,
               cwd: cwd,
               onCancel: closeEditor,
               onSaved: handleSaved,
+              onResourceChanged: function () {
+                loadState(true)
+              },
               onBusyChange: function (busy) {
                 editorBusyRef.current = busy === true
               },
@@ -2921,6 +4998,24 @@ window.__ModuleLoader__.load({
               },
             })
           }
+        } else if (viewer !== null) {
+          content = h(SkillViewer, {
+            key: 'viewer-' + String(viewer.seq),
+            tr: tr,
+            skill: viewer.skill,
+            detail: viewer.detail,
+            loading: viewer.status === 'loading',
+            error: viewer.error || '',
+            resolutionMaps: resolutionMapsView,
+            onClose: closeViewer,
+            onRetry: function () {
+              if (viewer && viewer.skill) startView(viewer.skill)
+            },
+            onEdit: function (skill) {
+              closeViewer()
+              startEdit(skill)
+            },
+          })
         } else if (phase === 'loading') {
           content = h(
             'div',
@@ -2998,14 +5093,158 @@ window.__ModuleLoader__.load({
               ),
               h(Tabs, { tr: tr, value: tab, onChange: setTab }),
             ),
+            h(
+              'div',
+              { className: 'dsm-toolbar-filters' },
+              tab === 'installed'
+                ? [
+                    h(
+                      'label',
+                      { key: 'filter', className: 'dsm-filter' },
+                      h('span', { className: 'dsm-filter-label' }, tr('filter.label')),
+                      h(
+                        'select',
+                        {
+                          className: 'dsm-select dsm-select--sm',
+                          value: effectiveFilter,
+                          onChange: function (event) {
+                            setFilter(event.target.value)
+                          },
+                          'aria-label': tr('filter.label'),
+                          'data-dsm': 'filter',
+                        },
+                        [
+                          h('option', { key: 'all', value: 'all' }, tr('filter.all')),
+                          h('option', { key: 'shadowed', value: 'shadowed' }, tr('filter.shadowed')),
+                          servedKnown ? h('option', { key: 'served', value: 'served' }, tr('filter.served')) : null,
+                          h('option', { key: 'invalid', value: 'invalid' }, tr('filter.invalid')),
+                          h('option', { key: 'writable', value: 'writable' }, tr('filter.writable')),
+                        ],
+                      ),
+                    ),
+                    h(
+                      'label',
+                      { key: 'root', className: 'dsm-filter' },
+                      h('span', { className: 'dsm-filter-label' }, tr('filter.root')),
+                      h(
+                        'select',
+                        {
+                          className: 'dsm-select dsm-select--sm',
+                          value: effectiveRootFilter,
+                          onChange: function (event) {
+                            setRootFilter(event.target.value)
+                          },
+                          'aria-label': tr('filter.root'),
+                          'data-dsm': 'root-filter',
+                        },
+                        [
+                          h('option', { key: 'all', value: 'all' }, tr('filter.allRoots')),
+                          arr(data && data.roots).map(function (root) {
+                            if (!root || typeof root.id !== 'string') return null
+                            return h('option', { key: root.id, value: root.id }, str(root.label) || root.id)
+                          }),
+                        ],
+                      ),
+                    ),
+                    h(
+                      'label',
+                      { key: 'sort', className: 'dsm-filter' },
+                      h('span', { className: 'dsm-filter-label' }, tr('sort.label')),
+                      h(
+                        'select',
+                        {
+                          className: 'dsm-select dsm-select--sm',
+                          value: sort,
+                          onChange: function (event) {
+                            setSort(event.target.value)
+                          },
+                          'aria-label': tr('sort.label'),
+                          'data-dsm': 'sort',
+                        },
+                        [
+                          h('option', { key: 'name', value: 'name' }, tr('sort.name')),
+                          h('option', { key: 'updated', value: 'updated' }, tr('sort.updated')),
+                        ],
+                      ),
+                    ),
+                  ]
+                : [
+                    h(
+                      'label',
+                      { key: 'avail-filter', className: 'dsm-filter' },
+                      h('span', { className: 'dsm-filter-label' }, tr('available.filter.label')),
+                      h(
+                        'select',
+                        {
+                          className: 'dsm-select dsm-select--sm',
+                          value: availFilter,
+                          onChange: function (event) {
+                            setAvailFilter(event.target.value)
+                          },
+                          'aria-label': tr('available.filter.label'),
+                          'data-dsm': 'avail-filter',
+                        },
+                        [
+                          h('option', { key: 'all', value: 'all' }, tr('available.filter.all')),
+                          h('option', { key: 'updates', value: 'updates' }, tr('available.filter.updates')),
+                          h('option', { key: 'installable', value: 'installable' }, tr('available.filter.installable')),
+                          h('option', { key: 'invalid', value: 'invalid' }, tr('available.filter.invalid')),
+                        ],
+                      ),
+                    ),
+                    arr(data && data.libraries).length > 0
+                      ? h(
+                          'label',
+                          { key: 'library', className: 'dsm-filter' },
+                          h('span', { className: 'dsm-filter-label' }, tr('available.filter.library')),
+                          h(
+                            'select',
+                            {
+                              className: 'dsm-select dsm-select--sm',
+                              value: effectiveLibraryFilter,
+                              onChange: function (event) {
+                                setLibraryFilter(event.target.value)
+                              },
+                              'aria-label': tr('available.filter.library'),
+                              'data-dsm': 'library-filter',
+                            },
+                            [
+                              h('option', { key: 'all', value: 'all' }, tr('available.filter.allLibraries')),
+                              arr(data && data.libraries).map(function (library) {
+                                if (!library || typeof library.id !== 'string') return null
+                                return h('option', { key: library.id, value: library.id }, str(library.label) || library.id)
+                              }),
+                            ],
+                          ),
+                        )
+                      : null,
+                  ],
+            ),
+            tab === 'installed' && !servedKnown && data && data.resolution
+              ? h('p', { className: 'dsm-toolbar-note' }, tr('resolution.hostScopeUnknown'))
+              : null,
             tab === 'installed'
               ? h(InstalledTab, {
                   tr: tr,
                   data: data,
                   query: query,
+                  resolutionMaps: resolutionMapsView,
+                  filter: effectiveFilter,
+                  rootFilter: effectiveRootFilter,
+                  sort: sort,
                   confirmDelete: confirmDelete,
                   busyKey: busyKey,
                   rowErrors: rowErrors,
+                  trashConfirm: trashConfirm ? str(trashConfirm.id) : null,
+                  trashBusy: trashBusy,
+                  trashErrorId: trashErrorId,
+                  trashError: trashError,
+                  onRestore: requestRestore,
+                  onRestoreConfirm: confirmRestore,
+                  onRestoreCancel: function () {
+                    setTrashConfirm(null)
+                  },
+                  onView: startView,
                   onEdit: startEdit,
                   onDeleteStart: onDeleteStart,
                   onDeleteCancel: onDeleteCancel,
@@ -3015,6 +5254,11 @@ window.__ModuleLoader__.load({
                   tr: tr,
                   data: data,
                   query: query,
+                  cwd: cwd,
+                  availFilter: availFilter,
+                  libraryFilter: effectiveLibraryFilter,
+                  selection: selection,
+                  bulkResult: bulkResult,
                   busyKey: busyKey,
                   confirmUpdate: confirmUpdate,
                   rowErrors: rowErrors,
@@ -3023,6 +5267,12 @@ window.__ModuleLoader__.load({
                   onUpdateStart: startUpdate,
                   onUpdateConfirm: confirmUpdateInstall,
                   onUpdateCancel: cancelUpdate,
+                  onToggleSelect: toggleSelection,
+                  onToggleAll: toggleAllSelection,
+                  onClearSelection: function (library) {
+                    clearSelectionFor(str(library && library.id))
+                  },
+                  onBulkInstall: bulkInstall,
                 }),
           )
         }
