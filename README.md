@@ -89,7 +89,7 @@ Requires Harness `>=0.4.0-rc.1 <0.5.0-0` and Node `>=22`. Verified on
 dsh plugin --profile <profile> add dsh-skills-studio
 
 # pin a version
-dsh plugin --profile <profile> add dsh-skills-studio@0.2.7
+dsh plugin --profile <profile> add dsh-skills-studio@0.3.0
 ```
 
 The package is unscoped `dsh-skills-studio`. It is independent of the two
@@ -131,7 +131,7 @@ Add the suite index to Discover (**Plugins → Discover → Index sources**):
 https://raw.githubusercontent.com/Stijnus/dsh-skills-studio/main/market-index.json
 ```
 
-It pins `dsh-skills-studio` at 0.2.7 under **Skills**.
+It pins `dsh-skills-studio` at 0.3.0 under **Skills**.
 
 ## Upgrading from 0.1.x (and `dsh-skills-manager`)
 
@@ -158,7 +158,7 @@ back to defaults.
    `id: skills-manager` → `id: skills-studio` and `name: 'dsh-skills-manager'` →
    `name: 'dsh-skills-studio'`, keeping the `config` block (`libraries`,
    `writableRoot`, `agentsHome`, `customSkillDirs`).
-3. Install 0.2.7 and restart the app; a replaced JavaScript package is loaded
+3. Install 0.3.0 and restart the app; a replaced JavaScript package is loaded
    fresh on restart.
 4. Confirm the composed config: `dsh --profile <profile> --dump-config` should
    show exactly one `skills-studio` row with your libraries and writable root.

@@ -3,7 +3,7 @@
 Entries for releases before 0.2.3 are on the
 [GitHub Releases](https://github.com/Stijnus/dsh-skills-studio/releases) page.
 
-## Unreleased
+## 0.3.0 — 2027-01-01
 
 ### Added
 
