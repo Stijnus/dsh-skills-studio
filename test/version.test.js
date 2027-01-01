@@ -1,0 +1,250 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+import { apply } from '../index.js'
+import { compareVersions, createVersionProbe, fetchLatestVersion, versionStatus } from '../lib/version-check.js'
+import { fakeConnection, fakeRequest, fakeResponse, jsonBody, tempConfig, tempWorkspace } from './helpers.js'
+
+const PACKAGE = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+const CURRENT = PACKAGE.version
+const VERSION_PATH = '/skills-studio/version'
+const NEXT = CURRENT.replace(/(\d+)$/, (patch) => String(Number(patch) + 1))
+const PREVIOUS = CURRENT.replace(/^(\d+)\.(\d+)\.(\d+)/, (_, major, minor, patch) => (
+  Number(patch) > 0
+    ? `${major}.${minor}.${Number(patch) - 1}`
+    : Number(minor) > 0 ? `${major}.${Number(minor) - 1}.9` : `${Math.max(0, Number(major) - 1)}.9.9`
+))
+
+test('compareVersions orders releases and prereleases', () => {
+  assert.equal(compareVersions('1.3.6', '1.3.6'), 0)
+  assert.equal(compareVersions('1.3.6', '1.3.7'), -1)
+  assert.equal(compareVersions('1.10.0', '1.9.9'), 1)
+  assert.equal(compareVersions('1.3.6', '1.3.6-rc.1'), 1)
+  assert.equal(compareVersions('1.3.6-alpha.2', '1.3.6-alpha.10'), -1)
+  assert.equal(compareVersions('1.3.6-1', '1.3.6-alpha'), -1)
+  assert.equal(compareVersions('not-a-version', '1.0.0'), null)
+  assert.equal(versionStatus('1.3.6', '1.3.6'), 'up-to-date')
+  assert.equal(versionStatus('1.3.6', '1.3.7'), 'update-available')
+  assert.equal(versionStatus('1.3.7', '1.3.6'), 'ahead')
+  assert.equal(versionStatus('nope', '1.3.6'), 'unknown')
+})
+
+test('fetchLatestVersion falls back across registries and encodes scoped names', async () => {
+  const calls = []
+  const result = await fetchLatestVersion('@scope/demo', {
+    fetchImpl: async (url) => {
+      calls.push(url)
+      if (url.startsWith('https://registry.npmjs.org')) throw new Error('down')
+      return Response.json({ version: '2.0.0' })
+    },
+  })
+  assert.equal(result.status, 'ok')
+  assert.equal(result.latest, '2.0.0')
+  assert.equal(result.registry, 'https://registry.npmmirror.com')
+  assert.deepEqual(calls, [
+    'https://registry.npmjs.org/@scope%2Fdemo/latest',
+    'https://registry.npmmirror.com/@scope%2Fdemo/latest',
+  ])
+})
+
+test('the probe reports every status and caches only successful reads', async () => {
+  const response = (version, status = 200) => async () => new Response(JSON.stringify({ version }), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+  const probe = (fetchImpl) => createVersionProbe({
+    name: 'demo',
+    current: '1.3.6',
+    repository: 'https://github.com/example/demo',
+    fetchImpl,
+    now: () => 1000,
+  })
+  const current = await probe(response('1.3.6'))()
+  assert.equal(current.status, 'up-to-date')
+  assert.equal(current.checkedAt, 1000)
+  assert.equal(current.releaseUrl, 'https://github.com/example/demo/releases/latest')
+
+  const update = await probe(response('1.3.7'))()
+  assert.equal(update.status, 'update-available')
+  assert.equal(update.latest, '1.3.7')
+  assert.equal(update.releaseUrl, 'https://github.com/example/demo/releases/tag/v1.3.7')
+
+  const ahead = await probe(response('1.3.5'))()
+  assert.equal(ahead.status, 'ahead')
+
+  const unpublished = await probe(response('', 404))()
+  assert.equal(unpublished.status, 'unpublished')
+  assert.equal(unpublished.latest, null)
+
+  const unreachable = await probe(async () => { throw new Error('offline') })()
+  assert.equal(unreachable.status, 'unreachable')
+  assert.equal(unreachable.latest, null)
+})
+
+test('the probe caches a successful answer for five minutes and refresh bypasses it', async () => {
+  let calls = 0
+  let clock = 1000
+  const probe = createVersionProbe({
+    name: 'demo',
+    current: '1.3.6',
+    repository: 'https://github.com/example/demo',
+    now: () => clock,
+    fetchImpl: async () => {
+      calls += 1
+      return Response.json({ version: '1.3.6' })
+    },
+  })
+  const first = await probe()
+  assert.equal(first.checkedAt, 1000)
+  assert.equal(calls, 1)
+  clock = 2000
+  const cached = await probe()
+  assert.equal(cached.checkedAt, 1000)
+  assert.equal(calls, 1)
+  clock = 50_000
+  const refreshed = await probe(true)
+  assert.equal(refreshed.checkedAt, 50_000)
+  assert.equal(calls, 2)
+  clock = 50_000 + 5 * 60_000 + 1
+  const expired = await probe()
+  assert.equal(expired.checkedAt, clock)
+  assert.equal(calls, 3)
+})
+
+async function launch(t, { peer, connection } = {}) {
+  const base = await tempWorkspace(t)
+  const routes = []
+  const ctx = {
+    webServer: {
+      register(route) {
+        routes.push(route)
+        return () => {}
+      },
+    },
+    effect(fn) {
+      return fn()
+    },
+    logger: { info() {} },
+    get(name) {
+      if (name === 'connection') return connection === undefined ? fakeConnection() : connection
+      return undefined
+    },
+  }
+  apply(ctx, tempConfig(base))
+  assert.equal(routes.length, 1)
+  const request = async (path, options = {}) => {
+    const res = fakeResponse()
+    await routes[0].handler(
+      fakeRequest({
+        method: options.method ?? 'GET',
+        url: path,
+        body: options.body,
+        headers: options.headers ?? {},
+      }),
+      res,
+      options.peer ?? peer,
+    )
+    const captured = res.captured
+    return { status: captured.statusCode, body: captured.body, json: () => jsonBody(captured) }
+  }
+  return { request }
+}
+
+function registryStub(t, answer) {
+  const original = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (url.startsWith('https://registry.npmjs.org') || url.startsWith('https://registry.npmmirror.com')) {
+      calls.push(url)
+      return answer(url)
+    }
+    return original(input, init)
+  }
+  t.after(() => {
+    globalThis.fetch = original
+  })
+  return calls
+}
+
+test('version endpoint reports up to date and reuses the cached answer', async (t) => {
+  const calls = registryStub(t, async () => Response.json({ version: CURRENT }))
+  const { request } = await launch(t)
+  const first = await request(VERSION_PATH)
+  assert.equal(first.status, 200)
+  const payload = await first.json()
+  assert.equal(payload.ok, true)
+  assert.equal(payload.name, 'dsh-skills-studio')
+  assert.equal(payload.current, CURRENT)
+  assert.equal(payload.latest, CURRENT)
+  assert.equal(payload.status, 'up-to-date')
+  assert.equal(payload.registry, 'https://registry.npmjs.org')
+  assert.equal(payload.npmUrl, 'https://www.npmjs.com/package/dsh-skills-studio')
+  assert.equal(payload.releaseUrl, 'https://github.com/Stijnus/dsh-skills-studio/releases/latest')
+  assert.equal(typeof payload.checkedAt, 'number')
+  const second = await (await request(VERSION_PATH)).json()
+  assert.equal(second.checkedAt, payload.checkedAt)
+  assert.equal(calls.length, 1)
+  await request(`${VERSION_PATH}?refresh=1`)
+  assert.equal(calls.length, 2)
+})
+
+test('version endpoint reports an available update with its release link', async (t) => {
+  registryStub(t, async () => Response.json({ version: NEXT }))
+  const { request } = await launch(t)
+  const payload = await (await request(VERSION_PATH)).json()
+  assert.equal(payload.status, 'update-available')
+  assert.equal(payload.latest, NEXT)
+  assert.equal(payload.releaseUrl, `https://github.com/Stijnus/dsh-skills-studio/releases/tag/v${NEXT}`)
+})
+
+test('version endpoint reports a local copy ahead of npm', async (t) => {
+  registryStub(t, async () => Response.json({ version: PREVIOUS }))
+  const { request } = await launch(t)
+  const payload = await (await request(VERSION_PATH)).json()
+  assert.equal(payload.status, 'ahead')
+  assert.equal(payload.current, CURRENT)
+  assert.equal(payload.latest, PREVIOUS)
+})
+
+test('version endpoint reports a package that is not published', async (t) => {
+  const notFound = registryStub(t, async () => new Response('', { status: 404 }))
+  const payload = await (await (await launch(t)).request(VERSION_PATH)).json()
+  assert.equal(payload.status, 'unpublished')
+  assert.equal(payload.latest, null)
+  assert.equal(notFound.length, 2)
+})
+
+test('version endpoint reports an unreachable registry', async (t) => {
+  const calls = registryStub(t, async () => { throw new Error('offline') })
+  const payload = await (await (await launch(t)).request(VERSION_PATH)).json()
+  assert.equal(payload.status, 'unreachable')
+  assert.equal(payload.latest, null)
+  assert.equal(calls.length, 2)
+})
+
+test('version endpoint requires owner access and GET', async (t) => {
+  registryStub(t, async () => Response.json({ version: CURRENT }))
+  const unauthenticated = await launch(t, { connection: fakeConnection({ rejection: 401 }) })
+  assert.equal((await unauthenticated.request(VERSION_PATH)).status, 401)
+  const untrusted = await launch(t, { connection: fakeConnection({ rejection: 403 }) })
+  assert.equal((await untrusted.request(VERSION_PATH)).status, 403)
+  const guest = await launch(t, {
+    connection: fakeConnection({ legacy: false }),
+    peer: { principal: { kind: 'guest' } },
+  })
+  assert.equal((await guest.request(VERSION_PATH)).status, 403)
+  const owner = await launch(t, {
+    connection: fakeConnection({ legacy: false }),
+    peer: { principal: { kind: 'owner' } },
+  })
+  assert.equal((await owner.request(VERSION_PATH)).status, 200)
+  const post = await owner.request(VERSION_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+  assert.equal(post.status, 405)
+  assert.equal(post.json().error.code, 'method-not-allowed')
+})

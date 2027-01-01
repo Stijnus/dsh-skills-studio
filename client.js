@@ -31,6 +31,9 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
     var React = require('react')
     var h = React.createElement
+    // The My Plugins right-hand version rail has no slot; the VersionRail helper
+    // portals the card into the native `[data-package-info]` rail with react-dom.
+    var ReactDOM = require('react-dom')
 
     var name = 'skills-studio-client'
     var inject = ['slots']
@@ -38,6 +41,8 @@ window.__ModuleLoader__.load({
     // the host installed a locale face; the dictionaries are registered there too.
     var NS = 'settings.skills'
     var API_BASE = '/skills-studio'
+    var VERSION_ENDPOINT = '/skills-studio/version'
+    var PACKAGE_NAME = 'dsh-skills-studio'
     var STYLE_ID = 'dsm-styles'
     var VALIDATE_DEBOUNCE_MS = 350
     var NAME_MAX = 64
@@ -339,6 +344,27 @@ window.__ModuleLoader__.load({
       'aria.deleteConfirmActions': 'Delete confirmation for {name}',
       'aria.confirmDelete': 'Confirm deleting {name}',
       'aria.updateConfirmActions': 'Update confirmation for {name}',
+
+      'summary': 'Manage installed skills, libraries, and version status.',
+      'versionTitle': 'Version information',
+      'versionRailTitle': 'Latest release',
+      'versionCheck': 'Check again',
+      'versionChecking': 'Checking…',
+      'versionUpToDate': 'Up to date',
+      'versionAvailable': 'Update available: {version}',
+      'versionAhead': 'Ahead of npm',
+      'versionAheadDetail': 'This local copy ({current}) is newer than the latest release ({latest}).',
+      'versionUnpublished': 'Not published on npm',
+      'versionUnpublishedDetail': 'There is no release to compare with this build.',
+      'versionUnreachable': 'Couldn’t check for updates',
+      'versionUnreachableDetail': 'The npm registry could not be reached. Try again later.',
+      'versionUnknown': 'Couldn’t compare versions',
+      'versionUnknownDetail': 'Installed {current}, latest {latest}.',
+      'versionLastChecked': 'Last checked at {time}',
+      'versionCurrent': 'Current version',
+      'versionLatest': 'Latest version',
+      'versionRelease': 'View release',
+      'versionLinkedNote': 'This copy is linked from a local folder. Update its git checkout to pick up a new release.',
     }
 
     var zh = {
@@ -630,6 +656,27 @@ window.__ModuleLoader__.load({
       'aria.deleteConfirmActions': '{name} 的删除确认',
       'aria.confirmDelete': '确认删除 {name}',
       'aria.updateConfirmActions': '{name} 的更新确认',
+
+      'summary': '管理已安装技能、技能库与版本状态。',
+      'versionTitle': '版本信息',
+      'versionRailTitle': '最新发布',
+      'versionCheck': '重新检查',
+      'versionChecking': '正在检查…',
+      'versionUpToDate': '已是最新版本',
+      'versionAvailable': '有新版本：{version}',
+      'versionAhead': '领先于 npm 版本',
+      'versionAheadDetail': '本地副本（{current}）比最新发布版本（{latest}）更新。',
+      'versionUnpublished': '尚未发布到 npm',
+      'versionUnpublishedDetail': '没有可与此构建比较的发布版本。',
+      'versionUnreachable': '无法检查更新',
+      'versionUnreachableDetail': '无法连接 npm registry，请稍后重试。',
+      'versionUnknown': '无法比较版本',
+      'versionUnknownDetail': '已安装 {current}，最新 {latest}。',
+      'versionLastChecked': '上次检查于 {time}',
+      'versionCurrent': '当前版本',
+      'versionLatest': '最新版本',
+      'versionRelease': '查看发布',
+      'versionLinkedNote': '此副本从本地文件夹链接。请更新其 git 检出以获取新版本。',
     }
 
     // -----------------------------------------------------------------------
@@ -5324,6 +5371,252 @@ window.__ModuleLoader__.load({
     // apply(ctx) — defensive: never throw, register once, graceful fallbacks.
     // -----------------------------------------------------------------------
     function apply(ctx) {
+    // -----------------------------------------------------------------------
+    // Version information — the My Plugins right-hand rail card.
+    // -----------------------------------------------------------------------
+    var VERSION_CSS = [
+      '.dsm-version{display:flex;flex-direction:column;gap:12px;min-width:0;max-width:720px;margin-top:24px;padding-top:20px;border-top:.5px solid var(--dsw-alias-border-l2)}',
+      '.dsm-version__head{display:flex;align-items:center;justify-content:space-between;gap:12px}',
+      '.dsm-version__title{margin:0;font-size:13px;font-weight:600;line-height:20px;color:var(--dsw-alias-label-primary)}',
+      '.dsm-version__check{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:4px 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}',
+      '.dsm-version__check:disabled{opacity:.5;cursor:default}',
+      '.dsm-version__check:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dsm-version__panel{display:flex;align-items:center;gap:12px;padding:12px 14px;border:.5px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-2)}',
+      '.dsm-version__glyph{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent);color:var(--dsw-alias-state-success-primary)}',
+      '.dsm-version__glyph[data-tone="info"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);color:var(--dsw-alias-brand-primary)}',
+      '.dsm-version__glyph[data-tone="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent);color:var(--dsw-alias-state-warn-primary)}',
+      '.dsm-version__glyph[data-tone="error"]{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 14%,transparent);color:var(--dsw-alias-state-error-primary)}',
+      '.dsm-version__text{display:grid;gap:2px;min-width:0}',
+      '.dsm-version__status{font-size:13px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-primary)}',
+      '.dsm-version__sub{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-version__facts{display:flex;flex-wrap:wrap;gap:12px 40px;margin:0}',
+      '.dsm-version__fact{display:grid;gap:2px}',
+      '.dsm-version__fact dt{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-version__fact dd{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}',
+      '.dsm-version__footer{display:grid;gap:6px}',
+      '.dsm-version__link{justify-self:start;font-size:12px;line-height:18px;color:var(--dsw-alias-brand-primary);text-decoration:none}',
+      '.dsm-version__note{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
+      '.dsm-version__spinner{box-sizing:border-box;width:14px;height:14px;border:2px solid var(--dsw-alias-state-idle-primary,var(--dsw-alias-border-l2));border-top-color:var(--dsw-alias-label-primary);border-radius:50%;animation:dsm-version-spin .8s linear infinite}',
+      '@keyframes dsm-version-spin{to{transform:rotate(360deg)}}',
+      '@media (hover:hover){.dsm-version__check:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}.dsm-version__link:hover{text-decoration:underline}}',
+      '@media (prefers-reduced-motion:reduce){.dsm-version__spinner{animation:none}}',
+      '.dsm-version--rail{max-width:none;margin-top:0;padding-top:0;border-top:0;gap:10px}',
+    ].join('')
+
+    function pad2(value) {
+      return String(value).padStart(2, '0')
+    }
+
+    /** Local wall-clock time of a check, as 24-hour HH:MM. */
+    function formatCheckedAt(milliseconds) {
+      var date = new Date(milliseconds)
+      return pad2(date.getHours()) + ':' + pad2(date.getMinutes())
+    }
+
+    /** Fill `{name}` placeholders in one localized message. */
+    function localized(t, key, values) {
+      var message = t(key)
+      var names = Object.keys(values || {})
+      for (var i = 0; i < names.length; i += 1) message = message.replace('{' + names[i] + '}', String(values[names[i]]))
+      return message
+    }
+
+    /** Inline refresh glyph; built when rendered so the module factory never calls h at load time. */
+    function RefreshGlyph() {
+      return h('svg', { viewBox: '0 0 16 16', width: 13, height: 13, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+        h('path', { d: 'M13 8a5 5 0 1 1-1.5-3.6' }),
+        h('path', { d: 'M13.4 2.8v3h-3' }),
+      )
+    }
+
+    var VERSION_GLYPH_PATHS = {
+      ok: [['path', { key: 'check', d: 'M3.2 8.4l3 3 6.6-6.8' }]],
+      info: [
+        ['path', { key: 'shaft', d: 'M8 2.6v8.2' }],
+        ['path', { key: 'head', d: 'M4.8 7.6L8 10.8l3.2-3.2' }],
+        ['path', { key: 'base', d: 'M3 13.4h10' }],
+      ],
+      warn: [
+        ['path', { key: 'triangle', d: 'M8 2.4l6 10.4H2z' }],
+        ['path', { key: 'mark', d: 'M8 6.2v3.4' }],
+        ['circle', { key: 'dot', cx: 8, cy: 11.6, r: 0.6, fill: 'currentColor', stroke: 'none' }],
+      ],
+      error: [
+        ['circle', { key: 'circle', cx: 8, cy: 8, r: 5.6 }],
+        ['path', { key: 'x1', d: 'M5.8 5.8l4.4 4.4' }],
+        ['path', { key: 'x2', d: 'M10.2 5.8l-4.4 4.4' }],
+      ],
+    }
+
+    function VersionGlyph(props) {
+      var paths = VERSION_GLYPH_PATHS[props.tone] || VERSION_GLYPH_PATHS.warn
+      return h('span', { className: 'dsm-version__glyph', 'data-tone': props.tone, 'aria-hidden': 'true' },
+        h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' },
+          paths.map(function (entry) { return h(entry[0], entry[1]) })),
+      )
+    }
+
+    /**
+     * Version information on the bundle's Plugins page. The Host asks npm for
+     * the latest release; this card compares it with the running package and
+     * lets the user ask again. A linked local copy is never replaced here.
+     */
+    function VersionInformation(props) {
+      var t = props.t
+      var rail = props.variant === 'rail'
+      var resultState = React.useState(null)
+      var result = resultState[0]
+      var setResult = resultState[1]
+      var failedState = React.useState(false)
+      var failed = failedState[0]
+      var setFailed = failedState[1]
+      var busyState = React.useState(true)
+      var busy = busyState[0]
+      var setBusy = busyState[1]
+      var sequence = React.useRef(0)
+
+      function load(refresh) {
+        var current = ++sequence.current
+        setBusy(true)
+        setFailed(false)
+        fetch(VERSION_ENDPOINT + (refresh ? '?refresh=1' : ''), { headers: { accept: 'application/json' } })
+          .then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status)
+            return response.json()
+          })
+          .then(function (value) {
+            if (current !== sequence.current) return
+            setResult(value)
+          })
+          .catch(function () {
+            if (current !== sequence.current) return
+            setFailed(true)
+          })
+          .then(function () {
+            if (current === sequence.current) setBusy(false)
+          })
+      }
+
+      React.useEffect(function () {
+        load(false)
+        return function () {
+          sequence.current += 1
+        }
+      }, [])
+
+      var tone = 'ok'
+      var title = t('versionChecking')
+      var sub = null
+      var checkedAt = result !== null && typeof result === 'object' && isFinite(result.checkedAt)
+        ? formatCheckedAt(result.checkedAt)
+        : null
+      if (failed) {
+        tone = 'error'
+        title = t('versionUnreachable')
+        sub = t('versionUnreachableDetail')
+      } else if (result !== null && typeof result === 'object') {
+        if (result.status === 'update-available') {
+          tone = 'info'
+          title = localized(t, 'versionAvailable', { version: result.latest })
+          sub = checkedAt === null ? null : localized(t, 'versionLastChecked', { time: checkedAt })
+        } else if (result.status === 'ahead') {
+          tone = 'info'
+          title = t('versionAhead')
+          sub = localized(t, 'versionAheadDetail', { current: result.current, latest: result.latest })
+        } else if (result.status === 'unpublished') {
+          tone = 'warn'
+          title = t('versionUnpublished')
+          sub = t('versionUnpublishedDetail')
+        } else if (result.status === 'unknown') {
+          tone = 'warn'
+          title = t('versionUnknown')
+          sub = localized(t, 'versionUnknownDetail', { current: result.current, latest: result.latest })
+        } else if (result.status === 'unreachable') {
+          tone = 'error'
+          title = t('versionUnreachable')
+          sub = t('versionUnreachableDetail')
+        } else {
+          title = t('versionUpToDate')
+          sub = checkedAt === null ? null : localized(t, 'versionLastChecked', { time: checkedAt })
+        }
+      }
+
+      var hasResult = result !== null && typeof result === 'object'
+      var showLatest = hasResult && typeof result.latest === 'string'
+      var showCurrent = hasResult && typeof result.current === 'string'
+      var facts = (rail ? showLatest : showCurrent)
+        ? h('dl', { className: 'dsm-version__facts' },
+            rail ? null : h('div', { className: 'dsm-version__fact' }, h('dt', null, t('versionCurrent')), h('dd', null, result.current)),
+            showLatest ? h('div', { className: 'dsm-version__fact' }, h('dt', null, t('versionLatest')), h('dd', null, result.latest)) : null,
+          )
+        : null
+      var footer = hasResult && result.status === 'update-available'
+        ? h('div', { className: 'dsm-version__footer' },
+            typeof result.releaseUrl === 'string'
+              ? h('a', { className: 'dsm-version__link', href: result.releaseUrl, target: '_blank', rel: 'noopener noreferrer' }, t('versionRelease'))
+              : null,
+            h('p', { className: 'dsm-version__note' }, t('versionLinkedNote')),
+          )
+        : null
+
+      return h('div', {
+        className: rail ? 'dsm-version dsm-version--rail' : 'dsm-version',
+        'data-plugin-version-check': busy && result === null ? 'checking' : failed ? 'error' : (hasResult && typeof result.status === 'string' ? result.status : 'unknown'),
+      },
+        h('style', null, VERSION_CSS),
+        h('div', { className: 'dsm-version__head' },
+          h('h4', { className: 'dsm-version__title' }, t(rail ? 'versionRailTitle' : 'versionTitle')),
+          h('button', { type: 'button', className: 'dsm-version__check', disabled: busy, onClick: function () { load(true) } },
+            h(RefreshGlyph),
+            h('span', null, busy ? t('versionChecking') : t('versionCheck')),
+          ),
+        ),
+        h('div', { className: 'dsm-version__panel', role: 'status', 'aria-live': 'polite' },
+          busy && result === null
+            ? h('span', { className: 'dsm-version__spinner', 'aria-hidden': 'true' })
+            : h(VersionGlyph, { tone: tone }),
+          h('div', { className: 'dsm-version__text' },
+            h('span', { className: 'dsm-version__status' }, title),
+            sub === null ? null : h('span', { className: 'dsm-version__sub' }, sub),
+          ),
+        ),
+        facts,
+        footer,
+      )
+    }
+
+    var VERSION_RAIL_SELECTOR = '[data-plugin-detail="' + PACKAGE_NAME + '"] [data-package-info]'
+
+    /**
+     * The plugin page owns the right-hand version rail but declares no slot inside
+     * it. Mount the status card as the rail's last child, after the native version
+     * facts, so it stays beside the settings instead of scrolling below the form.
+     */
+    function VersionRail(props) {
+      var t = props.t
+      var mountState = React.useState(null)
+      var mount = mountState[0]
+      var setMount = mountState[1]
+      React.useEffect(function () {
+        if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return undefined
+        var aside = document.querySelector(VERSION_RAIL_SELECTOR)
+        if (aside === null || typeof aside.append !== 'function') return undefined
+        var container = document.createElement('div')
+        container.className = 'dsm-version-rail'
+        container.setAttribute('data-plugin-version-rail', '')
+        aside.append(container)
+        setMount(container)
+        return function () {
+          if (typeof container.remove === 'function') container.remove()
+        }
+      }, [])
+      if (mount === null) return null
+      return ReactDOM.createPortal(h(VersionInformation, { t: t, variant: 'rail' }), mount)
+    }
+
+    // -----------------------------------------------------------------------
+    // apply(ctx) — defensive: never throw, register once, graceful fallbacks.
+    // -----------------------------------------------------------------------
       var slots = null
       try {
         slots = ctx.get('slots')
@@ -5451,6 +5744,55 @@ window.__ModuleLoader__.load({
                 localeOption,
               ),
               Section,
+            )
+          } catch (error) {
+            return undefined
+          }
+        })
+      } catch (error) {
+        /* registration is best-effort; a failed reload must not break apply */
+      }
+
+      // The same page on My Plugins -> Skills -> Settings: reuse the existing
+      // Skills component instead of building a second editor.
+      try {
+        slots.inject('plugins.bundle.config', function () {
+          try {
+            return slots.register(
+              {
+                name: 'plugins.bundle.config',
+                key: PACKAGE_NAME,
+              },
+              function (props) {
+                if (props && props.view === 'summary') return h('span', null, translate('summary'))
+                return h(Section)
+              },
+            )
+          } catch (error) {
+            return undefined
+          }
+        })
+      } catch (error) {
+        /* registration is best-effort; a failed reload must not break apply */
+      }
+
+      // Version check beside the settings for this locally linked bundle.
+      try {
+        slots.inject('plugins.bundle.settings', function () {
+          try {
+            return slots.register(
+              {
+                name: 'plugins.bundle.settings',
+                id: 'skills-studio-version',
+                order: 60,
+                label: function () {
+                  return translate('versionTitle')
+                },
+              },
+              function (props) {
+                if (!props || !props.subject || !props.subject.pkg || props.subject.pkg.name !== PACKAGE_NAME) return null
+                return h(VersionRail, { t: translate })
+              },
             )
           } catch (error) {
             return undefined

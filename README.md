@@ -9,7 +9,8 @@ A **Skills** page for DeepSeek Harness Settings: every installed agent skill per
 discovery root, what the registry actually serves to agents, installs from skill
 libraries, and an editor that writes real `SKILL.md` files on disk. Conflicting
 saves are blocked before they touch the filesystem. Writes stay inside one
-configured root; no model calls, no shell, no network.
+configured root; no model calls, no shell, and no network except the optional
+npm version check on the plugin page.
 
 **Current release: [latest on npm](https://www.npmjs.com/package/dsh-skills-studio)** · [Install](#install) · [Upgrade from 0.1.x](#upgrading-from-01x-and-dsh-skills-manager)
 
@@ -55,6 +56,12 @@ configured root; no model calls, no shell, no network.
   agents can see it now"), `visible: false` after a polling deadline, or
   `checked: false` when the host-scope view cannot see the per-session
   filesystem provider.
+- **My Plugins page** — the same Skills page is also mounted on **My Plugins →
+  Skills → Settings** (`plugins.bundle.config`), and the right-hand version
+  rail adds a **Latest release** card below the native Current version / Code
+  source / Package name facts. It compares the running `0.3.0` with the latest
+  npm release, shows **Up to date** / update available / ahead / not published /
+  unreachable, and **Check again** bypasses the five-minute cache.
 
 ## Demo
 
@@ -187,6 +194,9 @@ back to defaults.
 7. Use **Add skill** to open the editor. Nothing is written until **Save**
    succeeds; validation runs as you type. On bundle edits, the **Bundle
    resources** panel edits resource files with the same sha protection.
+8. **My Plugins → Skills → Settings** shows the same page, with a **Latest
+   release** card in the right-hand rail. **Check again** asks the npm registry
+   (five-minute cache) and never updates a linked local checkout.
 
 The page is one settings section, not a dialog. Groups carry an eyebrow label
 per root, and each row shows a monogram tile, a two-line description and small
@@ -202,13 +212,19 @@ see it now" or explains that the host cannot observe the session catalog.
   discovers skills one level deep per root and computes library status;
   `src/validate.js` owns field and conflict rules; `src/mutate.js` writes
   atomically with path containment, symlink rejection and a serialized mutation
-  chain. `src/api.js` serves the JSON routes and the registry probe.
+  chain. `src/api.js` serves the JSON routes, the registry probe and the
+  `GET /skills-studio/version` check backed by `lib/version-check.js` (npm
+  registry with npmmirror fallback, 8 s timeout, five-minute cache).
 - **Client half** — `client.js` registers the `settings` section (id `skills`,
   order 40), fetches `/state` on mount and after every mutation, and debounces
   draft validation by 350 ms. Every POST sends `content-type: application/json`
   plus `x-dsh-skills-studio: 1` with same-origin credentials and rides the
   browser's signed Harness session cookie. An `error.code` of
-  `session-required` tells the page to ask for a reload and sign-in.
+  `session-required` tells the page to ask for a reload and sign-in. The same
+  component is registered as `plugins.bundle.config`; `plugins.bundle.settings`
+  mounts the **Latest release** card into the native
+  `[data-plugin-detail="dsh-skills-studio"] [data-package-info]` rail through a
+  react-dom portal, so no duplicate version card is added to the main column.
 - **Registry probe** — after create, update, install or delete the host asks
   `ctx.skills.list({ cwd })` for up to 2 seconds (polling every 50 ms). It
   reports `{ checked, visible, ... }` and never fails the request over a missed
@@ -238,6 +254,13 @@ unauthenticated endpoint.
 | `POST /resource-save` | Create or update a bundle resource (existing files need `expectedSha256`) |
 | `POST /resource-delete` | Delete a bundle resource after the expected sha matches |
 | `GET /health` | Liveness, state version and resolved roots (session required) |
+
+The plugin-page version check is served at `GET /skills-studio/version` (also
+session/owner required; `?refresh=1` bypasses the cache). It answers with
+`{ ok, name, current, latest, status, registry, npmUrl, releaseUrl, checkedAt }`
+where `status` is `up-to-date`, `update-available`, `ahead`, `unpublished`,
+`unreachable` or `unknown`. Registry failures still answer `200` with a status
+instead of an HTTP error so the card can offer a retry.
 
 Mutating routes are guarded before the body is read: they require the shipped
 client's `x-dsh-skills-studio: 1` header and `content-type: application/json`,
@@ -289,7 +312,10 @@ being flat files, the aliases need their own library entry.
 ## Privacy and limits
 
 - Everything runs locally: no model calls, no network connection, no shell
-  command; the plugin only reads and writes skill files.
+  command; the plugin only reads and writes skill files. The optional version
+  check on the My Plugins page is the one outbound request: `GET` to the npm
+  registry (npmmirror fallback) for `dsh-skills-studio/latest`, cached five
+  minutes.
 - Writes stay inside the configured writable root. Path traversal, absolute
   `relPath` values, backslashes, NUL bytes and symlinks are rejected; skill
   bodies are capped at 256 KiB and request bodies at 1 MiB.
@@ -322,7 +348,7 @@ being flat files, the aliases need their own library entry.
 
 ## Verification
 
-- Host and client logic: `node --test` → 152 tests, no dependencies, temp dirs only.
+- Host and client logic: `node --test` → 168 tests, no dependencies, temp dirs only.
 - Session authentication (0.2.4): verified on a scratch `dsh web` instance and
   a real Chrome page — an unauthenticated POST gets `401 session-required` with
   no file written, a token-exchanged cookie saves and deletes, and a cookie
@@ -353,13 +379,14 @@ node --test
 npm run check
 ```
 
-`npm run check` runs `node --check` on both halves and every file in `src/`. The
-tests cover config normalization, root resolution, frontmatter round-trips,
-scanning, validation and conflicts, atomic mutations, path traversal and API
-routing against fake registries; they write only under `os.tmpdir()` and never
-touch `~/.agents` or a real profile. For an isolated manual run, install the
-checkout with `link:$PWD` under a throwaway `DSH_HOME` (see
-[From a local checkout](#from-a-local-checkout)) and pass the overlay config
+`npm run check` runs `node --check` on both halves, `lib/version-check.js` and
+every file in `src/`. The tests cover config normalization, root resolution,
+frontmatter round-trips, scanning, validation and conflicts, atomic mutations,
+path traversal, API routing against fake registries, version compare / probe /
+route, and the My Plugins slot plus right-rail portal; they write only under
+`os.tmpdir()` and never touch `~/.agents` or a real profile. For an isolated
+manual run, install the checkout with `link:$PWD` under a throwaway `DSH_HOME`
+(see [From a local checkout](#from-a-local-checkout)) and pass the overlay config
 with `--patch`. Releases are tagged `vX.Y.Z`; `prepublishOnly` checks both halves
 and runs the tests before publishing.
 

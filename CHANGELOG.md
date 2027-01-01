@@ -3,6 +3,28 @@
 Entries for releases before 0.2.3 are on the
 [GitHub Releases](https://github.com/Stijnus/dsh-skills-studio/releases) page.
 
+## Unreleased
+
+## 0.3.1 — 2027-01-01
+
+### Added
+
+- **My Plugins page**: the existing Skills settings component is now also
+  registered as `plugins.bundle.config` for `dsh-skills-studio`, so **My Plugins →
+  Skills → Settings** shows the real settings page instead of no tab.
+- **Version rail card**: `plugins.bundle.settings` portals a **Latest release**
+  card into the right-hand `[data-package-info]` rail below the native Current
+  version / Code source / Package name facts. It shows the npm status (up to
+  date / update available / ahead / not published / unreachable), last checked
+  time and latest version, with **Check again** and no duplicate version card in
+  the main column. Copy added to both the en and zh dictionaries.
+- **Host version check**: `GET /skills-studio/version` (owner/session required)
+  backed by the dependency-free `lib/version-check.js` helper; npm registry with
+  npmmirror fallback, 8 s timeout, five-minute cache and `?refresh=1` bypass.
+  `lib` is now included in the published `files`.
+- Tests for version compare / probe / route, slot registration, the right-rail
+  portal and every version state.
+
 ## 0.3.0 — 2027-01-01
 
 ### Added

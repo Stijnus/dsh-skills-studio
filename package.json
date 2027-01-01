@@ -1,6 +1,6 @@
 {
   "name": "dsh-skills-studio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Skills settings for DeepSeek Harness: install, add, edit, and validate agent skills on disk, see what the registry actually serves to agents, and block conflicting saves.",
   "main": "index.js",
@@ -16,6 +16,7 @@
     "LICENSE",
     "index.js",
     "client.js",
+    "lib",
     "src/**/*.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -72,7 +73,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check index.js && node --check client.js && for f in src/*.js; do node --check \"$f\"; done",
-    "prepublishOnly": "node --check index.js && node --check client.js && node --test"
+    "check": "node --check index.js && node --check client.js && node --check lib/version-check.js && for f in src/*.js; do node --check \"$f\"; done",
+    "prepublishOnly": "node --check index.js && node --check client.js && node --check lib/version-check.js && node --test"
   }
 }

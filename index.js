@@ -18,8 +18,11 @@
  * @module dsh-skills-studio
  */
 
+import { readFileSync } from 'node:fs'
+
 import { createApi, API_PREFIX } from './src/api.js'
 import { normalizeConfig } from './src/config.js'
+import { createVersionProbe } from './lib/version-check.js'
 import { recoverInterruptedSwaps } from './src/recovery.js'
 
 /** Cordis plugin name. */
@@ -27,6 +30,12 @@ export const name = 'skills-studio'
 
 /** The web server is the one required service; anything else is read optionally. */
 export const inject = ['webServer']
+
+/** Repository linked from the Plugin page version card (My Plugins -> Skills). */
+const REPOSITORY_URL = 'https://github.com/Stijnus/dsh-skills-studio'
+
+/** Own package identity for the version check, read once at module load. */
+const packageJson = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 /**
  * Register the `/skills-studio` route. Config is validated here, at load time,
@@ -47,7 +56,17 @@ export function apply(ctx, config = {}) {
   } catch {
     // Startup recovery must never prevent the plugin from loading.
   }
-  const api = createApi({ config: normalized, ctx })
+  const versionInfo = {
+    name: String(packageJson.name ?? 'dsh-skills-studio'),
+    current: String(packageJson.version ?? '0.0.0'),
+    repository: REPOSITORY_URL,
+  }
+  const api = createApi({
+    config: normalized,
+    ctx,
+    versionInfo,
+    versionProbe: createVersionProbe(versionInfo),
+  })
 
   if (ctx === undefined || ctx === null || ctx.webServer === undefined || typeof ctx.webServer.register !== 'function') {
     throw new TypeError(

@@ -17,6 +17,7 @@
  * @module dsh-skills-studio/api
  */
 
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, resolve, sep } from 'node:path'
 
@@ -34,6 +35,7 @@ import {
 } from './mutate.js'
 import { resolveRoots } from './roots.js'
 import { listTrash } from './trash.js'
+import { createVersionProbe } from '../lib/version-check.js'
 import {
   STATE_VERSION,
   loadLibraryEntry,
@@ -53,6 +55,9 @@ import {
 
 /** URL prefix owned by this plugin (registered through `ctx.webServer`). */
 export const API_PREFIX = '/skills-studio'
+
+/** Repository linked from the Plugin page version card (My Plugins -> Skills). */
+const REPOSITORY_URL = 'https://github.com/Stijnus/dsh-skills-studio'
 
 /** Request body cap; also the largest JSON body the handler will buffer. */
 export const BODY_LIMIT_BYTES = 1024 * 1024
@@ -92,6 +97,7 @@ const SESSION_REQUIRED_PATHS = new Set([
   `${API_PREFIX}/api/resource-delete`,
   `${API_PREFIX}/api/trash`,
   `${API_PREFIX}/api/restore`,
+  `${API_PREFIX}/version`,
 ])
 
 /** Default registry visibility deadline, per CONTRACT (2000 ms, polled every 50 ms). */
@@ -116,6 +122,8 @@ const UNOBSERVABLE_SCOPE_REASON = 'The host-scope registry view does not include
  * @param {object} [options.ctx] host context (used only for optional `ctx.get('skills')`)
  * @param {number} [options.registryTimeoutMs] injectable probe deadline (tests shorten it)
  * @param {number} [options.registryPollMs] injectable probe poll interval
+ * @param {{ name?: string, current?: string, repository?: string }} [options.versionInfo] package identity reported by the version check
+ * @param {(refresh?: boolean) => Promise<object>} [options.versionProbe] injectable npm probe (tests stub the registry)
  * @returns {{ handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>, handle: (request: { method?: string, url?: string, body?: unknown }) => Promise<{ status: number, headers: Record<string, string>, payload: object }>, prefix: string }}
  */
 export function createApi(options) {
@@ -126,6 +134,10 @@ export function createApi(options) {
   const ctx = options.ctx
   const registryTimeoutMs = Math.max(0, Number(options.registryTimeoutMs ?? DEFAULT_REGISTRY_TIMEOUT_MS))
   const registryPollMs = Math.max(1, Number(options.registryPollMs ?? DEFAULT_REGISTRY_POLL_MS))
+  const versionInfo = resolveVersionInfo(options.versionInfo)
+  const versionProbe = typeof options.versionProbe === 'function'
+    ? options.versionProbe
+    : createVersionProbe(versionInfo)
 
   /**
    * Route table, built per instance so handlers close over this config/context.
@@ -146,6 +158,7 @@ export function createApi(options) {
     [`${API_PREFIX}/api/trash`, { methods: ['GET'], run: trashRoute }],
     [`${API_PREFIX}/api/restore`, { methods: ['POST'], run: restoreRoute }],
     [`${API_PREFIX}/api/health`, { methods: ['GET'], run: healthRoute }],
+    [`${API_PREFIX}/version`, { methods: ['GET'], run: versionRoute }],
   ])
 
   /** Serialized mutation chain: one in-flight file mutation per host process. */
@@ -1185,6 +1198,35 @@ export function createApi(options) {
     }
     return { status: 200, payload: { ok: true, restored } }
   }
+  /**
+   * Report the latest published npm release beside the running package for the
+   * My Plugins version card. The probe caches a successful answer for five
+   * minutes; `?refresh=1` (Check again) asks the registry again. Registry
+   * failures become a status value so the Plugin page shows a retryable
+   * message instead of an HTTP error.
+   * @param {{ url: URL }} request
+   */
+  async function versionRoute({ url }) {
+    try {
+      const result = await versionProbe(url.searchParams.get('refresh') === '1')
+      return { status: 200, payload: { ok: true, ...result } }
+    } catch {
+      return {
+        status: 200,
+        payload: {
+          ok: true,
+          name: versionInfo.name,
+          current: versionInfo.current,
+          latest: null,
+          status: 'unreachable',
+          registry: null,
+          npmUrl: `https://www.npmjs.com/package/${versionInfo.name}`,
+          releaseUrl: `${versionInfo.repository}/releases/latest`,
+          checkedAt: Date.now(),
+        },
+      }
+    }
+  }
   /** @param {{ url: URL }} request */
   async function healthRoute({ url }) {
     const cwd = readCwd(url)
@@ -1419,6 +1461,30 @@ export function createApi(options) {
   }
 
   return { handler, handle, prefix: API_PREFIX }
+}
+
+/**
+ * Own package identity for the plugin-page version check. Values supplied by
+ * the host entry (`index.js`) win; otherwise they are read from this package's
+ * manifest so a direct `createApi` test still reports the real version.
+ * @param {{ name?: unknown, current?: unknown, repository?: unknown } | undefined} supplied
+ * @returns {{ name: string, current: string, repository: string }}
+ */
+function resolveVersionInfo(supplied) {
+  let fallback = { name: 'dsh-skills-studio', version: '0.0.0' }
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    if (typeof pkg.name === 'string' && pkg.name !== '') fallback = { ...fallback, name: pkg.name }
+    if (typeof pkg.version === 'string' && pkg.version !== '') fallback = { ...fallback, version: pkg.version }
+  } catch {
+    // A missing manifest still leaves a usable identity for the status card.
+  }
+  const pick = (value, other) => typeof value === 'string' && value !== '' ? value : other
+  return {
+    name: pick(supplied?.name, fallback.name),
+    current: pick(supplied?.current, fallback.version),
+    repository: pick(supplied?.repository, REPOSITORY_URL).replace(/\/+$/, ''),
+  }
 }
 
 /**
