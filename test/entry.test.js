@@ -50,10 +50,10 @@ test('the plugin exports the Cordis name, inject list, and apply function', () =
   assert.equal(plugin.apply, apply)
 })
 
-test('apply registers one prefix route inside ctx.effect and returns its disposer', async (t) => {
+test('apply registers one prefix route inside ctx.effect and returns nothing to Cordis', async (t) => {
   const base = await tempWorkspace(t)
   const { ctx, routes, effects, disposers } = fakeHost()
-  const api = apply(ctx, tempConfig(base))
+  const result = apply(ctx, tempConfig(base))
   assert.equal(routes.length, 1)
   assert.equal(routes[0].kind, 'prefix')
   assert.equal(routes[0].path, API_PREFIX)
@@ -64,7 +64,8 @@ test('apply registers one prefix route inside ctx.effect and returns its dispose
   assert.equal(typeof disposers[0], 'function')
   disposers[0]()
   assert.equal(routes[0].disposed, true)
-  assert.equal(typeof api.handle, 'function')
+  // Cordis 4.3.1-alpha.3 rejects a non-function/non-nullable effect value.
+  assert.equal(result, undefined)
 })
 
 test('apply throws ConfigError for a malformed plugin row config', () => {

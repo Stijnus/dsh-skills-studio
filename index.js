@@ -35,7 +35,9 @@ export const inject = ['webServer']
  * @param {object} ctx host context exposing `webServer` (required) plus
  *   optional `logger` and optional `skills` (read via `ctx.get`)
  * @param {unknown} [config] plugin row config from `cordis.patch.yml`
- * @returns {{ handler: Function, handle: Function, prefix: string }} the API instance (useful in tests)
+ * @returns {void} Nothing: Cordis treats a plugin's return value as an effect and
+ *   rejects a plain object (4.3.1-alpha.3 throws `TypeError: Invalid effect`),
+ *   so the API instance stays private to this plugin.
  */
 export function apply(ctx, config = {}) {
   const normalized = normalizeConfig(config)
@@ -73,7 +75,6 @@ export function apply(ctx, config = {}) {
   } catch {
     // A throwing logger must not take the plugin down.
   }
-  return api
 }
 
 /** Cordis accepts a default export object carrying `inject` + `apply`. */
