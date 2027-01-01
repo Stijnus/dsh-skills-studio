@@ -1,28 +1,32 @@
 name: release
 
+# Shared release pipeline: Stijnus/dsh-plugin-workflows (README there).
+# - push of a v* tag: validate, build, test, npm publish with provenance,
+#   GitHub Release, market-index update and jsDelivr purge.
+# - workflow_dispatch: dry run. Set sync_index=true to refresh the market
+#   indexes for the already published version without publishing.
+
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      sync_index:
+        description: "Update market indexes for the already published version (no publish)"
+        type: boolean
+        default: false
 
-# Trusted publishing: npm exchanges this workflow's OIDC token for a short-lived
-# publish credential, so no NPM_TOKEN secret is stored. Configure the package's
-# trusted publisher on npm (GitHub Actions, repo Stijnus/dsh-skills-studio,
-# workflow release.yml) before pushing a version tag.
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Use an npm that supports trusted publishing
-        run: npm install -g npm@^11.5.1
-      - name: Tests
-        run: node --test
-      - name: Publish
-        run: npm publish --access public --provenance
+  release:
+    uses: Stijnus/dsh-plugin-workflows/.github/workflows/plugin-release.yml@main
+    with:
+      sync_index: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_index || false }}
+    secrets: inherit
