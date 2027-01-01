@@ -122,7 +122,7 @@ const UNOBSERVABLE_SCOPE_REASON = 'The host-scope registry view does not include
  * @param {object} [options.ctx] host context (used only for optional `ctx.get('skills')`)
  * @param {number} [options.registryTimeoutMs] injectable probe deadline (tests shorten it)
  * @param {number} [options.registryPollMs] injectable probe poll interval
- * @param {{ name?: string, current?: string, repository?: string }} [options.versionInfo] package identity reported by the version check
+ * @param {{ name?: string, current?: string | (() => string), repository?: string }} [options.versionInfo] package identity reported by the version check
  * @param {(refresh?: boolean) => Promise<object>} [options.versionProbe] injectable npm probe (tests stub the registry)
  * @returns {{ handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>, handle: (request: { method?: string, url?: string, body?: unknown }) => Promise<{ status: number, headers: Record<string, string>, payload: object }>, prefix: string }}
  */
@@ -1216,7 +1216,7 @@ export function createApi(options) {
         payload: {
           ok: true,
           name: versionInfo.name,
-          current: versionInfo.current,
+          current: typeof versionInfo.current === 'function' ? versionInfo.current() : versionInfo.current,
           latest: null,
           status: 'unreachable',
           registry: null,
@@ -1468,7 +1468,7 @@ export function createApi(options) {
  * the host entry (`index.js`) win; otherwise they are read from this package's
  * manifest so a direct `createApi` test still reports the real version.
  * @param {{ name?: unknown, current?: unknown, repository?: unknown } | undefined} supplied
- * @returns {{ name: string, current: string, repository: string }}
+ * @returns {{ name: string, current: string | (() => string), repository: string }}
  */
 function resolveVersionInfo(supplied) {
   let fallback = { name: 'dsh-skills-studio', version: '0.0.0' }
@@ -1480,9 +1480,12 @@ function resolveVersionInfo(supplied) {
     // A missing manifest still leaves a usable identity for the status card.
   }
   const pick = (value, other) => typeof value === 'string' && value !== '' ? value : other
+  const pickCurrent = (value, other) => typeof value === 'string' && value !== ''
+    ? value
+    : typeof value === 'function' ? value : other
   return {
     name: pick(supplied?.name, fallback.name),
-    current: pick(supplied?.current, fallback.version),
+    current: pickCurrent(supplied?.current, fallback.version),
     repository: pick(supplied?.repository, REPOSITORY_URL).replace(/\/+$/, ''),
   }
 }

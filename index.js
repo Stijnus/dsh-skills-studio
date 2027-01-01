@@ -37,6 +37,17 @@ const REPOSITORY_URL = 'https://github.com/Stijnus/dsh-skills-studio'
 /** Own package identity for the version check, read once at module load. */
 const packageJson = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
+/** Read the installed manifest on each request so a linked bump shows at once. */
+function currentVersion() {
+  try {
+    const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+    if (typeof version === 'string' && version !== '') return version
+  } catch {
+    // A missing or unreadable manifest leaves the loaded version.
+  }
+  return String(packageJson.version ?? '0.0.0')
+}
+
 /**
  * Register the `/skills-studio` route. Config is validated here, at load time,
  * so a malformed plugin row fails loudly instead of at the first request.
@@ -58,7 +69,7 @@ export function apply(ctx, config = {}) {
   }
   const versionInfo = {
     name: String(packageJson.name ?? 'dsh-skills-studio'),
-    current: String(packageJson.version ?? '0.0.0'),
+    current: currentVersion,
     repository: REPOSITORY_URL,
   }
   const api = createApi({
